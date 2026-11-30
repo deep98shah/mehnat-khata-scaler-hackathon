@@ -1,0 +1,10 @@
+**/node_modules
+frontend/dist
+data
+.git
+backend
+memory
+test_reports
+tests
+**/*.log
+.env

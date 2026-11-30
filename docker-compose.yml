@@ -1,0 +1,13 @@
+services:
+  mehnat-khata:
+    build: .
+    image: mehnat-khata:latest
+    container_name: mehnat-khata
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      DATA_DIR: /data
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
