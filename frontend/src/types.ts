@@ -38,6 +38,7 @@ export interface KhataRecord {
   amount: number;
   work?: WorkDetails;
   method?: Method;
+  forDates?: string[];
   note?: string;
   source: 'app' | 'ivr' | 'demo';
   createdAt: string;
@@ -47,5 +48,6 @@ export interface AppState {
   workers: Worker[];
   employers: Employer[];
   records: KhataRecord[];
+  schema?: number;
   updatedAt?: string;
 }

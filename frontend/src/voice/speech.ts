@@ -26,40 +26,94 @@ export interface Listening {
   stop: () => void;
 }
 
+const SILENCE_MS = 2500;
+const FIRST_WORD_MS = 8000;
+const MAX_MS = 45000;
+
+// Keeps listening until ~2.5 s of silence after the worker speaks; restarts if the browser stops early so words are not lost.
 export function listen(lang: Lang, onInterim: (t: string) => void): Listening {
   const C = Ctor();
   if (!C) return { promise: Promise.reject(new Error('unsupported')), stop: () => {} };
-  const rec = new C();
-  rec.lang = LOCALE[lang];
-  rec.interimResults = true;
-  rec.continuous = false;
-  rec.maxAlternatives = 1;
   let finalText = '';
   let interim = '';
   let failed: string | null = null;
+  let finished = false;
+  let rec: AnyRec | null = null;
+  let silence = 0;
+  const started = Date.now();
+  let finish: () => void = () => {};
+  const heard = () => (finalText + ' ' + interim).trim();
+
   const promise = new Promise<string>((resolve, reject) => {
-    rec.onresult = (e: any) => {
-      interim = '';
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const r = e.results[i];
-        if (r.isFinal) finalText += r[0].transcript;
-        else interim += r[0].transcript;
+    finish = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(silence);
+      clearTimeout(firstWord);
+      clearTimeout(maxTimer);
+      try {
+        rec?.stop();
+      } catch {
+        /* already stopped */
       }
-      onInterim((finalText + ' ' + interim).trim());
-    };
-    rec.onerror = (e: any) => (failed = e.error || 'error');
-    rec.onend = () => {
-      const text = (finalText || interim).trim();
+      const text = heard();
       if (text) resolve(text);
       else reject(new Error(failed || 'no-speech'));
     };
+    const firstWord = window.setTimeout(() => !heard() && finish(), FIRST_WORD_MS);
+    const maxTimer = window.setTimeout(() => finish(), MAX_MS);
+    const start = () => {
+      const r = new C();
+      rec = r;
+      r.lang = LOCALE[lang];
+      r.interimResults = true;
+      r.continuous = true;
+      r.maxAlternatives = 1;
+      let sessionFinal = '';
+      const base = finalText;
+      r.onresult = (e: any) => {
+        let live = '';
+        sessionFinal = '';
+        for (let i = 0; i < e.results.length; i++) {
+          const res = e.results[i];
+          if (res.isFinal) sessionFinal += res[0].transcript + ' ';
+          else live += res[0].transcript;
+        }
+        finalText = (base + ' ' + sessionFinal).trim();
+        interim = live;
+        onInterim(heard());
+        clearTimeout(silence);
+        silence = window.setTimeout(finish, SILENCE_MS);
+      };
+      r.onerror = (e: any) => {
+        failed = e.error || 'error';
+        if (failed === 'not-allowed' || failed === 'service-not-allowed' || failed === 'network' || failed === 'audio-capture') finish();
+      };
+      r.onend = () => {
+        if (finished) return;
+        if (interim) {
+          finalText = (finalText + ' ' + interim).trim();
+          interim = '';
+        }
+        if (Date.now() - started < MAX_MS && failed !== 'not-allowed') {
+          try {
+            start();
+            return;
+          } catch {
+            /* fall through */
+          }
+        }
+        finish();
+      };
+      try {
+        r.start();
+      } catch {
+        finish();
+      }
+    };
+    start();
   });
-  try {
-    rec.start();
-  } catch {
-    /* already started */
-  }
-  return { promise, stop: () => rec.stop() };
+  return { promise, stop: () => finish() };
 }
 
 let voices: SpeechSynthesisVoice[] = [];

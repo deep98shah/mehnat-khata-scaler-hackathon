@@ -1,6 +1,6 @@
 import { Mic } from 'lucide-react';
 import { useStore } from '../data/store';
-import { sortRecords } from '../data/ledger';
+import { annotate, sortRecords } from '../data/ledger';
 import { empName } from '../engine/format';
 import { EXAMPLES, tr } from '../i18n';
 import { RecordItem } from '../components/RecordItem';
@@ -11,6 +11,7 @@ export default function Home({ onMic, onExample, onViewAll }: { onMic: () => voi
   const { lang, employers, records } = useStore();
   const examples = EXAMPLES[lang](empName(employers[0], lang).split(' (')[0]);
   const recent = sortRecords(records).slice(0, 5);
+  const notes = annotate(records);
   return (
     <main className="page">
       <WorkerCard />
@@ -39,7 +40,7 @@ export default function Home({ onMic, onExample, onViewAll }: { onMic: () => voi
         </div>
         {recent.length ? (
           <ul className="record-list" data-testid="recent-activity-container">
-            {recent.map((r) => <RecordItem key={r.id} r={r} />)}
+            {recent.map((r) => <RecordItem key={r.id} r={r} note={notes.get(r.id)} />)}
           </ul>
         ) : (
           <p className="empty" data-testid="recent-activity-empty">{tr('empty', lang)}</p>

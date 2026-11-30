@@ -16,6 +16,26 @@ export function dateLabel(isoDate: string, lang: Lang, today = new Date()): stri
   return dt.toLocaleDateString(LOCALE[lang], { day: 'numeric', month: 'short' });
 }
 
+const AND: L10n = { hi: 'और', gu: 'અને', en: 'and' };
+
+// "10–13 Nov" for consecutive runs, otherwise "12 Nov और 14 Nov".
+export function datesLabel(dates: string[], lang: Lang, today = new Date()): string {
+  const list = Array.from(new Set(dates)).sort();
+  if (!list.length) return '';
+  const step = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000) === 1;
+  const consecutive = list.length >= 3 && list.every((d, i) => i === 0 || step(list[i - 1], d));
+  if (consecutive) return `${dateLabel(list[0], lang, today)} – ${dateLabel(list[list.length - 1], lang, today)}`;
+  const parts = list.map((d) => dateLabel(d, lang, today));
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} ${AND[lang]} ${parts[parts.length - 1]}`;
+}
+
+export const STATUS_LABEL: Record<'paid' | 'partial' | 'pending' | 'unlogged', L10n> = {
+  paid: { hi: 'पैसे मिले', gu: 'પૈસા મળ્યા', en: 'Paid' },
+  partial: { hi: 'थोड़े मिले', gu: 'થોડા મળ્યા', en: 'Partly paid' },
+  pending: { hi: 'बाकी', gu: 'બાકી', en: 'Pending' },
+  unlogged: { hi: 'पैसे मिले, काम दर्ज नहीं', gu: 'પૈસા મળ્યા, કામ નોંધાયું નથી', en: 'Paid, work not logged' },
+};
+
 export const NO_EMPLOYER: L10n = { hi: 'बिना मालिक', gu: 'માલિક વગર', en: 'No employer' };
 export const empName = (e: Employer | null | undefined, lang: Lang) => (e ? e.names?.[lang] ?? e.name : NO_EMPLOYER[lang]);
 

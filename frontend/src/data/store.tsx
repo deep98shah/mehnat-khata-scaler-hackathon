@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AppState, Employer, KhataRecord, Lang } from '../types';
-import { buildSeed } from './seed';
+import { buildSeed, migrate, SCHEMA } from './seed';
+import { isActive } from './ledger';
 
 // Offline-first store: state lives in localStorage, every change is queued and synced to the server's JSON file.
 type Op =
@@ -47,7 +48,7 @@ interface Store {
 const Ctx = createContext<Store | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AppState>(() => read<AppState | null>(K_STATE, null) ?? buildSeed());
+  const [state, setState] = useState<AppState>(() => migrate(read<AppState | null>(K_STATE, null)));
   const [lang, setLangState] = useState<Lang>(() => read<Lang>(K_LANG, 'hi'));
   const [workerId, setWorkerState] = useState<string>(() => read<string>(K_WORKER, 'w-raju'));
   const [online, setOnline] = useState(true);
@@ -97,8 +98,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!res.ok) throw new Error(String(res.status));
         const body = await res.json();
         setOnline(true);
-        if (body.empty) {
-          const local = read<AppState | null>(K_STATE, null) ?? buildSeed();
+        if (body.empty || body.state?.schema !== SCHEMA) {
+          const local = body.empty ? migrate(read<AppState | null>(K_STATE, null)) : migrate(body.state);
+          setState(local);
+          write(K_STATE, local);
           write(K_OUTBOX, [{ type: 'replace', state: local }, ...read<Op[]>(K_OUTBOX, []).filter((o) => o.type !== 'replace')]);
         } else if (!read<Op[]>(K_OUTBOX, []).length) {
           setState(body.state);
@@ -149,6 +152,6 @@ export function useStore() {
   if (!s) throw new Error('StoreProvider missing');
   const worker = s.state.workers.find((w) => w.id === s.workerId) ?? s.state.workers[0];
   const employers = s.state.employers.filter((e) => e.workerId === worker.id);
-  const records = s.state.records.filter((r) => r.workerId === worker.id);
+  const records = s.state.records.filter((r) => r.workerId === worker.id && isActive(r));
   return { ...s, worker, employers, records };
 }

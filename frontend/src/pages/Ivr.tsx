@@ -101,12 +101,12 @@ export default function Ivr() {
       return setBuffer('');
     }
     if (k === '0' && !buffer) return startListening();
-    if (!buffer && r?.type === 'confirm' && (k === '1' || k === '2')) {
+    if (!buffer && (r?.type === 'confirm' || r?.yesNo) && (k === '1' || k === '2')) {
       active.current?.stop();
       return submit(k === '1' ? YES[lang] : NO[lang], `[${k}] ${k === '1' ? tr('yes', lang) : tr('no', lang)}`);
     }
     const choice = r?.choices?.[Number(k) - 1];
-    if (!buffer && choice && (r?.field === 'employer' || r?.field === 'date')) {
+    if (!buffer && choice && (r?.field === 'employer' || r?.field === 'paid')) {
       active.current?.stop();
       return submit(choice.value, `[${k}] ${choice.label}`);
     }

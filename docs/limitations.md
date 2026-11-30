@@ -24,10 +24,15 @@
 - Recognition quality varies with accents, background noise and mixed language.
 
 ## Intent engine
-- The local engine is rule-based. It understands common Hindi, Gujarati, English and Hinglish phrases for work, wages, payments, advances, deductions and questions. It cannot cover every phrasing, dialect or long story.
-- New employer names are taken from patterns such as "X के यहाँ", "X ने", "X ને ત્યાં" and "at X". Unusual phrasing leads to a clarifying question; the engine never guesses.
-- If the quantity (days, hours, shifts or pieces) is not spoken, the assistant asks for it, with quick-reply chips such as "1 दिन". It never assumes a quantity.
-- Relative dates supported: today, yesterday, day before yesterday, "N दिन पहले", and "N तारीख" (this month). Weekday names are not supported yet.
+- **Phase 1 covers daily wages only.** The voice flow records work days at a daily wage, payments received linked to work dates, and questions.
+  - Advances, deductions, half-days, overtime, and hourly, shift or piece-rate work are not in this phase. If the worker mentions them, the assistant says so politely.
+  - Records of those kinds that were saved earlier stay in storage but are hidden.
+- The local engine is rule-based. It understands common Hindi, Gujarati, English and Hinglish phrasing, but not every dialect or long story.
+- New employer names are taken from patterns such as "X के यहाँ", "X ने", "X ને ત્યાં" and "at X". Unclear answers are asked again with an example; the engine never guesses.
+- Dates it understands: आज / कल / परसों, "N दिन पहले", "12 तारीख", "12 और 13 तारीख", "10 से 13 तारीख", "कल और परसों". "12 तारीख" means the most recent 12th that is not in the future. Weekday names are not supported yet.
+- "दो दिन काम किया" without dates means the last two days ending today (or ending on the date spoken). This is always confirmed before saving.
+- A payment fills the earliest of its stated days first. Extra received is shown on its own and is not automatically used up by later work days.
+- Listening waits about 2.5 seconds of silence. Some browsers still stop listening on their own; the app keeps the words heard so far and resumes listening.
 - "This week" = the last 7 days, including today. "This month" = the calendar month.
 
 ## Data and security

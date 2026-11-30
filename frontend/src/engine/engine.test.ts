@@ -1,103 +1,179 @@
 import { describe, expect, it } from 'vitest';
 import { buildSeed } from '../data/seed';
-import { handleTurn, type Session, type TurnContext } from './dialog';
+import { summarize } from '../data/ledger';
+import { handleTurn, PENDING_VALUE, RECEIVED_VALUE, type Session, type TurnContext, type TurnResult } from './dialog';
+import { iso, addDays } from './parser';
 import type { KhataRecord, Lang } from '../types';
 
 const TODAY = new Date(2026, 10, 20);
 const seed = buildSeed(TODAY);
+const raju = seed.records.filter((r) => r.workerId === 'w-raju');
+const day = (ago: number) => iso(addDays(TODAY, -ago));
 
-function ctx(lang: Lang = 'hi', records: KhataRecord[] = seed.records): TurnContext {
-  return { lang, workerId: 'w-raju', employers: seed.employers.filter((e) => e.workerId === 'w-raju'),
-    records: records.filter((r) => r.workerId === 'w-raju'), channel: 'app', today: TODAY };
+function ctx(lang: Lang, records: KhataRecord[], channel: 'app' | 'ivr' = 'app'): TurnContext {
+  return { lang, workerId: 'w-raju', employers: seed.employers.filter((e) => e.workerId === 'w-raju'), records, channel, today: TODAY };
 }
 
-function talk(lines: string[], lang: Lang = 'hi') {
+function talk(lines: string[], lang: Lang = 'hi', channel: 'app' | 'ivr' = 'app') {
   let s: Session = {};
-  const out = [];
+  let records = [...raju];
+  const out: TurnResult[] = [];
   for (const l of lines) {
-    const r = handleTurn(s, l, ctx(lang));
+    const r = handleTurn(s, l, ctx(lang, records, channel));
     s = r.session;
+    if (r.save) records = [...records, ...r.save.records];
     out.push(r);
   }
-  return out;
+  return { out, records };
 }
 
-describe('intent engine', () => {
-  it('work with rate in one utterance computes earnings', () => {
-    const [r] = talk(['आज रमेश के यहाँ दो दिन काम किया। रोज के 800 रुपये तय हुए थे।']);
-    expect(r.type).toBe('confirm');
-    expect(r.summary?.[0].amount).toBe(1600);
+describe('ledger', () => {
+  it('demo totals: earned, received, pending, extra', () => {
+    const s = summarize(raju, 'all', TODAY);
+    expect(s.earned).toBe(7700);
+    expect(s.received).toBe(5850);
+    expect(s.pending).toBe(2650);
+    expect(s.extra).toBe(800);
+    expect(s.partialDays).toBe(1);
+    expect(s.unloggedDates).toEqual([day(5)]);
+  });
+});
+
+describe('work flow', () => {
+  it('work, pending', () => {
+    const { out } = talk(['आज रमेश के यहाँ काम किया', '800', 'बाकी', 'हाँ']);
+    expect(out[0].field).toBe('rate');
+    expect(out[1].field).toBe('paid');
+    expect(out[2].type).toBe('confirm');
+    expect(out[3].type).toBe('saved');
+    expect(out[3].save?.records).toHaveLength(1);
+    expect(out[3].save?.records[0]).toMatchObject({ kind: 'work', amount: 800, date: day(0), employerId: 'e-ramesh' });
   });
 
-  it('asks for missing daily wage then saves after yes', () => {
-    const [a, b, c] = talk(['आज रमेश के यहाँ दो दिन काम किया।', '800', 'हाँ']);
-    expect(a.type).toBe('ask');
-    expect(a.field).toBe('rate');
-    expect(b.type).toBe('confirm');
-    expect(c.type).toBe('saved');
-    expect(c.save?.records[0].amount).toBe(1600);
-    expect(c.save?.records[0].employerId).toBe('e-ramesh');
+  it('work, received partly: 800 earned, 500 received, 300 pending', () => {
+    const { out } = talk(['आज रमेश के यहाँ काम किया', '800', 'पैसे मिल गए', '500', 'हाँ']);
+    expect(out[3].type).toBe('confirm');
+    const lines = Object.fromEntries(out[3].summary![0].lines);
+    expect(lines['मिले']).toBe('₹500');
+    expect(lines['बाकी']).toBe('₹300');
+    const pay = out[4].save!.records.find((r) => r.kind === 'payment')!;
+    expect(pay.amount).toBe(500);
+    expect(pay.forDates).toEqual([day(0)]);
   });
 
-  it('payment without employer asks who paid', () => {
-    const [a, b] = talk(['आज मुझे 1,000 रुपये मिले।', 'रमेश']);
-    expect(a.field).toBe('employer');
-    expect(b.type).toBe('confirm');
-    expect(b.summary?.[0].kind).toBe('payment');
+  it('two days expands to yesterday + today, chips for paid', () => {
+    const { out } = talk(['आज रमेश के यहाँ दो दिन काम किया। रोज के 800 रुपये तय हुए थे।', PENDING_VALUE, 'हाँ']);
+    expect(out[0].field).toBe('paid');
+    expect(out[0].choices?.map((c) => c.value)).toEqual([RECEIVED_VALUE, PENDING_VALUE]);
+    expect(out[1].summary![0].amount).toBe(1600);
+    expect(out[2].save!.records.map((r) => r.date)).toEqual([day(1), day(0)]);
   });
 
-  it('work + payment in same utterance', () => {
-    const [a, q, b, c] = talk(['आज रमेश के यहाँ काम भी किया और 800 रुपये भी मिले।', '1', '800', 'हां']);
-    expect(a.field).toBe('quantity');
-    expect(q.field).toBe('rate');
-    expect(b.summary?.map((x) => x.kind)).toEqual(['work', 'payment']);
-    expect(c.save?.records).toHaveLength(2);
+  it('work + money in one sentence asks only the rate', () => {
+    const { out } = talk(['आज रमेश के यहाँ काम भी किया और 800 रुपये भी मिले।', '800', 'हां']);
+    expect(out[0].field).toBe('rate');
+    expect(out[1].type).toBe('confirm');
+    expect(out[2].save?.records.map((r) => r.kind)).toEqual(['work', 'payment']);
   });
 
-  it('advance and deduction are recognised separately', () => {
-    const [a] = talk(['रमेश से आज 500 रुपये एडवांस मिले']);
-    expect(a.summary?.[0].kind).toBe('advance');
-    const [d] = talk(['गुप्ता ने कल 200 रुपये काट लिए']);
-    expect(d.summary?.[0].kind).toBe('deduction');
+  it('asks employer and date when missing; no date chips', () => {
+    const { out } = talk(['काम किया', 'रमेश', '12 तारीख', '800', 'बाकी']);
+    expect(out[0].field).toBe('employer');
+    expect(out[1].field).toBe('dates');
+    expect(out[1].choices).toEqual([]);
+    expect(out[4].type).toBe('confirm');
   });
 
-  it('payer via ने', () => {
-    const [a] = talk(['रमेश ने आज 1,000 रुपये दिए।']);
-    expect(a.type).toBe('confirm');
-    expect(a.summary?.[0].lines[1][1]).toContain('रमेश');
+  it('gujarati and english work', () => {
+    const g = talk(['આજે રમેશ ને ત્યાં બે દિવસ કામ કર્યું, રોજના 800 રૂપિયા નક્કી થયા', 'બાકી'], 'gu').out;
+    expect(g[1].summary![0].amount).toBe(1600);
+    const e = talk(['Worked at Gupta today, 750 per day', 'pending'], 'en').out;
+    expect(e[1].summary![0].amount).toBe(750);
+  });
+});
+
+describe('payment flow', () => {
+  it('payment later is linked to spoken dates', () => {
+    const { out, records } = talk(['रमेश ने 1600 रुपये दिए', 'हाँ', '8 और 9 तारीख', 'हाँ']);
+    expect(out[0].field).toBe('payDate');
+    expect(out[0].yesNo).toBe(true);
+    expect(out[1].field).toBe('forDates');
+    expect(out[2].type).toBe('confirm');
+    expect(out[3].save!.records[0].forDates).toEqual([day(12), day(11)]);
+    expect(summarize(records.filter((r) => r.employerId === 'e-ramesh'), 'all', TODAY).pending).toBe(300);
   });
 
-  it('answers queries from stored data', () => {
-    expect(talk(['रमेश से कितने पैसे बाकी हैं?'])[0].text).toContain('₹2,300');
-    expect(talk(['कुल कितनी कमाई हुई?'])[0].text).toContain('₹7,260');
-    expect(talk(['मुझे पिछली बार कितना भुगतान मिला?'])[0].text).toContain('₹1,000');
-    expect(talk(['शर्मा जी से कितने बाकी हैं?'])[0].text).toContain('₹300');
+  it('range of dates fills earliest first', () => {
+    const { out } = talk([`रमेश ने आज 1600 रुपये दिए, ${TODAY.getDate() - 12} से ${TODAY.getDate() - 11} तारीख के`, 'हाँ']);
+    expect(out[0].type).toBe('confirm');
+    expect(out[1].save!.records[0].forDates).toEqual([day(12), day(11)]);
   });
 
-  it('hours, shift and piece arrangements', () => {
-    const [a] = talk(['आज गुप्ता के यहाँ 8 घंटे काम किया, घंटे के 100 रुपये']);
-    expect(a.summary?.[0].amount).toBe(800);
-    const [b] = talk(['worked 2 shifts at Gupta today, 900 rupees per shift'], 'en');
-    expect(b.summary?.[0].amount).toBe(1800);
-    const [c] = talk(['આજે રમેશ ને ત્યાં બે દિવસ કામ કર્યું, રોજના 800 રૂપિયા નક્કી થયા'], 'gu');
-    expect(c.summary?.[0].amount).toBe(1600);
+  it('payment for unlogged day is saved and offers to add work', () => {
+    const d = TODAY.getDate() - 4;
+    const { out } = talk([`शर्मा जी ने आज 700 दिए, ${d} तारीख के`, 'हाँ', 'हाँ', '700', 'हाँ']);
+    expect(out[0].type).toBe('confirm');
+    expect(out[1].type).toBe('saved');
+    expect(out[1].yesNo).toBe(true);
+    expect(out[1].text).toContain('काम दर्ज नहीं');
+    expect(out[2].field).toBe('rate');
+    expect(out[3].type).toBe('confirm');
+    expect(out[4].save!.records[0]).toMatchObject({ kind: 'work', date: day(4) });
   });
 
-  it('new employer, date clarification and cancel', () => {
-    const [a, b, c] = talk(['सुरेश के यहाँ 3 दिन काम किया, 700 रोज', 'कल', 'नहीं']);
-    expect(a.field).toBe('date');
-    expect(b.summary?.[0].isNew).toBe(true);
-    expect(b.summary?.[0].amount).toBe(2100);
-    expect(c.type).toBe('cancel');
+  it('payment with no employer asks who; skip on dates offers unlinked', () => {
+    const { out } = talk(['आज मुझे 1,000 रुपये मिले।', 'गुप्ता', 'पता नहीं', 'हाँ', 'हाँ']);
+    expect(out[0].field).toBe('employer');
+    expect(out[1].field).toBe('forDates');
+    expect(out[2].yesNo).toBe(true);
+    expect(out[3].type).toBe('confirm');
+    expect(out[4].save!.records[0].forDates).toEqual([]);
+  });
+});
+
+describe('gaps', () => {
+  it('cancel, repeat, back, and re-ask with example', () => {
+    expect(talk(['आज रमेश के यहाँ काम किया', 'रद्द करो']).out[1].type).toBe('cancel');
+    const rep = talk(['आज रमेश के यहाँ काम किया', 'दोबारा बोलो']).out[1];
+    expect(rep.field).toBe('rate');
+    const back = talk(['काम किया', 'रमेश', 'पीछे']).out[2];
+    expect(back.field).toBe('employer');
+    const bad = talk(['आज रमेश के यहाँ काम किया', 'केला']).out[1];
+    expect(bad.text).toContain('जैसे: 800');
   });
 
-  it('off-topic question is not answered as a summary', () => {
-    expect(talk(['आज मौसम कैसा है?'])[0].type).toBe('answer');
-    expect(talk(['आज मौसम कैसा है?'])[0].text).toContain('समझ नहीं');
+  it('"नहीं" at confirm asks what to change; correction applies', () => {
+    const { out } = talk(['आज रमेश के यहाँ काम किया', '800', 'बाकी', 'नहीं', 'तारीख कल की', 'हाँ']);
+    expect(out[3].text).toContain('क्या बदलना है');
+    expect(out[4].type).toBe('confirm');
+    expect(out[5].save!.records[0].date).toBe(day(1));
   });
 
-  it('english mixed query', () => {
-    expect(talk(['How much does Ramesh owe me?'], 'en')[0].text).toContain('₹2,300');
-    expect(talk(['इस हफ्ते कितने घंटे काम किया?'])[0].type).toBe('answer');
+  it('skip on paid question saves as pending', () => {
+    const { out } = talk(['आज रमेश के यहाँ काम किया', '800', 'बाद में']);
+    expect(out[2].type).toBe('confirm');
+    expect(Object.fromEntries(out[2].summary![0].lines)['बाकी']).toBe('₹800');
+  });
+
+  it('unsupported and not-understood replies', () => {
+    expect(talk(['आज 500 रुपये एडवांस मिले']).out[0].text).toContain('सिर्फ़');
+    expect(talk(['आज मौसम कैसा है?']).out[0].text).toContain('समझ नहीं');
+  });
+
+  it('IVR: keyed day number + # works for dates', () => {
+    const { out } = talk(['काम किया', 'रमेश', String(TODAY.getDate() - 1), '800', 'बाकी', 'हाँ'], 'hi', 'ivr');
+    expect(out[0].text).toContain('1');
+    expect(out[5].save!.records[0].date).toBe(day(1));
+  });
+});
+
+describe('queries', () => {
+  it('answers from stored records', () => {
+    expect(talk(['रमेश से कितने पैसे बाकी हैं?']).out[0].text).toContain('₹1,900');
+    expect(talk(['कुल कितनी कमाई हुई?']).out[0].text).toContain('₹7,700');
+    expect(talk(['मुझे पिछली बार कितना भुगतान मिला?']).out[0].text).toContain('₹750');
+    expect(talk(['How much does Ramesh owe me?'], 'en').out[0].text).toContain('₹1,900');
+    expect(talk(['इस हफ्ते कितने घंटे काम किया?']).out[0].text).toContain('घंटे दर्ज नहीं');
+    expect(talk(['इस महीने मैंने कितने दिन काम किया?']).out[0].type).toBe('answer');
   });
 });

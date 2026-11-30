@@ -1,6 +1,8 @@
 import type { AppState, Employer, KhataRecord, Worker } from '../types';
 import { addDays, iso } from '../engine/parser';
 
+export const SCHEMA = 2;
+
 // Fictional demo workers. Dates are relative to "today" so month/week questions always have data.
 export const WORKERS: Worker[] = [
   { id: 'w-raju', name: { hi: 'राजू कुमार', gu: 'રાજુ કુમાર', en: 'Raju Kumar' },
@@ -27,46 +29,59 @@ const EMP: E[] = [
   ['e-desai', 'w-mohan', 'देसाई गोदाम', 'દેસાઈ ગોડાઉન', 'Desai Godown', ['देसाई', 'દેસાઈ', 'desai']],
 ];
 
-type R = [workerId: string, emp: string | null, kind: KhataRecord['kind'], daysAgo: number, amountOrRate: number,
-  arr?: 'daily' | 'half_day' | 'hourly' | 'shift' | 'piece', qty?: number, extra?: Partial<KhataRecord> & { workType?: string; location?: string }];
-const REC: R[] = [
-  ['w-raju', 'e-ramesh', 'work', 20, 800, 'daily', 3, { workType: 'चिनाई', location: 'मालवीय नगर' }],
-  ['w-raju', 'e-ramesh', 'work', 12, 800, 'daily', 2, { workType: 'चिनाई' }],
-  ['w-raju', 'e-ramesh', 'payment', 10, 2000, undefined, undefined, { method: 'cash' }],
-  ['w-raju', 'e-sharma', 'work', 9, 450, 'half_day', 2, { workType: 'प्लास्टर' }],
-  ['w-raju', 'e-sharma', 'payment', 7, 1200, undefined, undefined, { method: 'upi' }],
-  ['w-raju', 'e-gupta', 'work', 6, 110, 'hourly', 6, { workType: 'लोडिंग' }],
-  ['w-raju', 'e-ramesh', 'advance', 5, 500, undefined, undefined, { method: 'cash' }],
-  ['w-raju', 'e-ramesh', 'work', 3, 800, 'daily', 1, { workType: 'चिनाई' }],
-  ['w-raju', 'e-gupta', 'work', 2, 900, 'shift', 1, { note: 'रात की शिफ्ट' }],
-  ['w-raju', 'e-gupta', 'payment', 1, 1000, undefined, undefined, { method: 'cash' }],
-  ['w-raju', 'e-gupta', 'deduction', 1, 200, undefined, undefined, { note: 'औज़ार टूटने की कटौती (बताई गई)' }],
-  ['w-sunita', 'e-verma', 'work', 14, 120, 'hourly', 20, { workType: 'खाना बनाना' }],
-  ['w-sunita', 'e-mehta', 'work', 13, 250, 'daily', 6, { workType: 'सफाई' }],
-  ['w-sunita', 'e-verma', 'payment', 8, 2000, undefined, undefined, { method: 'upi' }],
-  ['w-sunita', 'e-kapoor', 'work', 6, 10, 'piece', 120, { workType: 'कपड़े/प्रेस' }],
-  ['w-sunita', 'e-mehta', 'advance', 4, 1000, undefined, undefined, { method: 'cash' }],
-  ['w-sunita', 'e-mehta', 'work', 2, 250, 'daily', 4, { workType: 'सफाई' }],
-  ['w-sunita', 'e-kapoor', 'payment', 1, 1200, undefined, undefined, { method: 'cash' }],
-  ['w-mohan', 'e-patel', 'work', 18, 600, 'shift', 8, { workType: 'बुनाई', location: 'सचिन GIDC' }],
-  ['w-mohan', 'e-patel', 'advance', 16, 1500, undefined, undefined, { method: 'cash' }],
-  ['w-mohan', 'e-shah', 'work', 11, 12, 'piece', 250, { workType: 'कढ़ाई' }],
-  ['w-mohan', 'e-patel', 'payment', 9, 3000, undefined, undefined, { method: 'bank' }],
-  ['w-mohan', 'e-desai', 'work', 5, 700, 'daily', 2, { workType: 'लोडिंग' }],
-  ['w-mohan', 'e-shah', 'payment', 3, 3500, undefined, undefined, { method: 'upi' }],
-  ['w-mohan', 'e-patel', 'work', 1, 600, 'shift', 2, { workType: 'बुनाई' }],
+// [worker, employer, daily wage, work days (days ago)]
+const WORK: [string, string, number, number[]][] = [
+  ['w-raju', 'e-ramesh', 800, [20, 19, 18, 12, 11, 3]],
+  ['w-raju', 'e-sharma', 700, [9, 8]],
+  ['w-raju', 'e-gupta', 750, [6, 2]],
+  ['w-sunita', 'e-verma', 400, [14, 13, 12, 11, 6, 5]],
+  ['w-sunita', 'e-mehta', 300, [8, 7, 1]],
+  ['w-sunita', 'e-kapoor', 350, [4, 3]],
+  ['w-mohan', 'e-patel', 650, [18, 17, 16, 15, 14, 6, 5, 4]],
+  ['w-mohan', 'e-shah', 600, [10, 9]],
+  ['w-mohan', 'e-desai', 700, [3]],
+];
+
+// [worker, employer, paid (days ago), amount, for work days (days ago), method]
+const PAY: [string, string, number, number, number[], 'cash' | 'upi' | 'bank'][] = [
+  ['w-raju', 'e-ramesh', 17, 2400, [20, 19, 18], 'cash'],
+  ['w-raju', 'e-ramesh', 3, 500, [3], 'cash'],
+  ['w-raju', 'e-sharma', 7, 1500, [9, 8], 'upi'],
+  ['w-raju', 'e-sharma', 5, 700, [5], 'cash'],
+  ['w-raju', 'e-gupta', 1, 750, [6], 'cash'],
+  ['w-sunita', 'e-verma', 10, 1600, [14, 13, 12, 11], 'upi'],
+  ['w-sunita', 'e-mehta', 1, 300, [1], 'cash'],
+  ['w-sunita', 'e-kapoor', 3, 200, [3], 'cash'],
+  ['w-mohan', 'e-patel', 13, 3250, [18, 17, 16, 15, 14], 'bank'],
+  ['w-mohan', 'e-patel', 2, 1000, [6, 5], 'upi'],
+  ['w-mohan', 'e-desai', 3, 700, [3], 'cash'],
 ];
 
 export function buildSeed(today = new Date()): AppState {
   const employers: Employer[] = EMP.map(([id, workerId, hi, gu, en, aliases]) => ({ id, workerId, name: hi, names: { hi, gu, en }, aliases }));
-  const records: KhataRecord[] = REC.map(([workerId, emp, kind, ago, val, arr, qty, extra], i) => {
-    const { workType, location, ...rest } = extra ?? {};
-    return {
-      id: `demo-${i + 1}`, workerId, employerId: emp, kind, date: iso(addDays(today, -ago)),
-      amount: kind === 'work' ? val * (qty ?? 1) : val,
-      work: kind === 'work' ? { arrangement: arr!, quantity: qty!, rate: val, workType, location } : undefined,
-      source: 'demo', createdAt: new Date(today.getTime() - ago * 86400000).toISOString(), ...rest,
-    };
-  });
-  return { workers: WORKERS, employers, records };
+  const day = (ago: number) => iso(addDays(today, -ago));
+  const at = (ago: number, k: number) => new Date(today.getTime() - ago * 86400000 + k * 1000).toISOString();
+  let n = 0;
+  const records: KhataRecord[] = [];
+  for (const [workerId, emp, rate, days] of WORK) {
+    for (const ago of days) {
+      records.push({ id: `demo-${++n}`, workerId, employerId: emp, kind: 'work', date: day(ago), amount: rate,
+        work: { arrangement: 'daily', quantity: 1, rate }, source: 'demo', createdAt: at(ago, 0) });
+    }
+  }
+  for (const [workerId, emp, ago, amount, forDays, method] of PAY) {
+    records.push({ id: `demo-${++n}`, workerId, employerId: emp, kind: 'payment', date: day(ago), amount,
+      forDates: forDays.map(day), method, source: 'demo', createdAt: at(ago, 1) });
+  }
+  return { workers: WORKERS, employers, records, schema: SCHEMA };
+}
+
+// Keeps the worker's own (non-demo) records when upgrading older saved data to the day-linked demo set.
+export function migrate(old: AppState | null | undefined): AppState {
+  if (old?.schema === SCHEMA) return old;
+  const seed = buildSeed();
+  if (!old) return seed;
+  const own = old.records.filter((r) => r.source !== 'demo');
+  const extraEmp = old.employers.filter((e) => !seed.employers.some((s) => s.id === e.id));
+  return { ...seed, employers: [...seed.employers, ...extraEmp], records: [...seed.records, ...own] };
 }

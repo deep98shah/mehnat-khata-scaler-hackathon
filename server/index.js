@@ -42,7 +42,7 @@ function upsert(list, items) {
 function applyOps(db, ops) {
   for (const op of ops) {
     if (op.type === 'replace' && isState(op.state)) {
-      db = { workers: op.state.workers, employers: op.state.employers, records: op.state.records };
+      db = { workers: op.state.workers, employers: op.state.employers, records: op.state.records, schema: op.state.schema };
     } else if (!db) {
       continue;
     } else if (op.type === 'upsert') {
@@ -78,17 +78,14 @@ app.post('/api/sync', (req, res) => {
 app.get('/api/summary/:workerId', (req, res) => {
   const db = readDb();
   if (!db) return res.status(404).json({ error: 'no data' });
-  const recs = db.records.filter((r) => r.workerId === req.params.workerId);
+  const recs = db.records.filter((r) => r.workerId === req.params.workerId &&
+    (r.kind === 'payment' || (r.kind === 'work' && (!r.work || r.work.arrangement === 'daily'))));
   const sum = (kind) => recs.filter((r) => r.kind === kind).reduce((a, r) => a + r.amount, 0);
-  const earned = sum('work');
-  const received = sum('payment') + sum('advance');
   res.json({
-    earned,
-    payments: sum('payment'),
-    advances: sum('advance'),
-    reportedDeductions: sum('deduction'),
-    outstanding: Math.max(0, earned - received),
-    credit: Math.max(0, received - earned),
+    earned: sum('work'),
+    received: sum('payment'),
+    workDays: recs.filter((r) => r.kind === 'work').length,
+    payments: recs.filter((r) => r.kind === 'payment').length,
     note: 'Worker-reported records; not legally verified.',
   });
 });

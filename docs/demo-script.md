@@ -9,27 +9,23 @@
 
 Show the **Home** screen. It opens in **Hindi**. Point out the worker *Raju Kumar*, the three totals (earnings, payments received, outstanding) and the **one** big mic button. There are no separate task buttons.
 
-### 0:20–1:05 · One button, many intents
-1. Tap **बोलकर बताइए** and say:
-   **"आज रमेश के यहाँ दो दिन काम किया।"**
-   → It asks *"रोज़ की कितनी मज़दूरी तय हुई थी?"*
-2. Say **"800 रुपये"** → the summary card shows 2 days × ₹800 = **₹1,600** and reads it aloud.
-3. Say **"हाँ"** → it is saved, and it says how much Ramesh now owes.
-4. Tap the mic again and say:
-   **"आज रमेश के यहाँ काम भी किया और 800 रुपये भी मिले।"**
-   → It finds **work and payment** in one sentence, asks how many days (tap **1 दिन**) and the rate, then confirms both together.
+### 0:20–1:05 · One button: "I worked"
+1. Tap **बोलकर बताइए** and say: **"आज रमेश के यहाँ काम किया"**
+   → *"रोज़ की मज़दूरी कितनी तय थी?"* → **"800"**
+   → *"पैसे मिल गए या बाकी हैं?"* → **"मिल गए"** → *"कितने पैसे मिले?"* → **"500"**
+2. The summary shows ₹800 earned, ₹500 received and ₹300 pending, and reads it aloud. Say **"हाँ"**. It replies with how much Ramesh still owes and for which dates.
+3. Point out that the mic waits for you to finish speaking and opens again after each question.
 
-### 1:05–1:35 · Ask your hisaab
-Tap the mic and ask:
-- **"रमेश से कितने पैसे बाकी हैं?"** → spoken answer from saved records
-- **"इस महीने मैंने कितने दिन काम किया?"**
-- **"मुझे पिछली बार कितना भुगतान मिला?"**
+### 1:05–1:35 · "I got paid", linked to work days
+- Say **"रमेश ने 1600 रुपये दिए"** → *"क्या ये पैसे आज मिले?"* → **"हाँ"** → *"किस दिन के काम के पैसे हैं?"* → say the two oldest pending dates, e.g. **"8 और 9 तारीख"** → **"हाँ"**.
+- Those days turn **paid**, and the balance drops.
+- Ask **"रमेश से कितने पैसे बाकी हैं?"** → it speaks the amount and the pending dates. Questions never create a record.
 
-Point out that questions never create a record.
-
-### 1:35–1:55 · Advances, deductions, honesty
-- Say **"आज 500 रुपये एडवांस मिले"** → it asks *which employer?*. Pick one, or choose "not linked".
-- Open **My Records** and show the employer-wise balances. *Sharma ji* shows a **credit**, not a negative due. The reported deduction from *Gupta Builders* is kept separate. Every row is marked **"कामगार द्वारा दर्ज / worker-reported"**.
+### 1:35–1:55 · Honest records
+Open **My Records**:
+- Work days show **पैसे मिले / थोड़े मिले / बाकी**.
+- *Sharma ji* shows **extra received** (never a negative balance) and one **"paid, work not logged"** date. That payment was saved even though no work was logged for that day.
+- Every row is marked **worker-reported**.
 
 ### 1:55–2:15 · Languages
 Switch to **ગુજરાતી**. The labels change. Tap an example, or say *"આજે રમેશ ને ત્યાં બે દિવસ કામ કર્યું, રોજના 800 રૂપિયા નક્કી થયા"*. Then switch to **English** and ask *"How much does Ramesh owe me?"*
@@ -37,7 +33,7 @@ Switch to **ગુજરાતી**. The labels change. Tap an example, or say *
 ### 2:15–2:50 · Feature phones: missed call + IVR (simulated)
 Open **Phone / IVR Demo**. Point to the banner: **"IVR Simulation — no real phone call is placed."**
 1. Tap **Simulate Missed Call** → missed-call notice → automatic callback → Hindi greeting.
-2. Say **"रमेश ने आज 1000 रुपये दिए"** (or type it if voice is not available).
+2. Say **"रमेश ने आज 1000 रुपये दिए"** (or type it if voice is not available). When asked for the work date, key in the day number and **#**.
 3. It reads the summary back: *"सही है तो 1 दबाएँ"*. Press **1** on the keypad.
 4. Go back to Home. The new payment is in Recent Activity with a "via phone" tag, in the same database.
 

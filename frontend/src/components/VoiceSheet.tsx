@@ -32,7 +32,7 @@ function Bubble({ m, isLast, onAnswer }: { m: Msg; isLast: boolean; onAnswer: (v
         {m.text}
       </div>
       {r?.summary && <SummaryCards cards={r.summary} />}
-      {isLast && r?.type === 'confirm' && (
+      {isLast && (r?.type === 'confirm' || r?.yesNo) && (
         <div className="confirm-row">
           <button className="btn btn-yes" onClick={() => onAnswer(YES[lang], tr('yes', lang))} data-testid="voice-confirm-yes-btn">{tr('yes', lang)}</button>
           <button className="btn btn-no" onClick={() => onAnswer(NO[lang], tr('no', lang))} data-testid="voice-confirm-no-btn">{tr('no', lang)}</button>
@@ -62,7 +62,8 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
   const supported = recognitionSupported();
   const open = !!start;
 
-  const startListening = useCallback(() => {
+  // retryText: the question to repeat once if nothing is heard after an automatic re-open.
+  const startListening = useCallback((retryText?: string) => {
     stopSpeaking();
     setNotice('');
     setInterim('');
@@ -78,7 +79,14 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
       .catch((e) => {
         setListening(false);
         setInterim('');
-        if (openRef.current) setNotice(micError(e, lang));
+        if (!openRef.current) return;
+        const code = e instanceof Error ? e.message : '';
+        if (retryText && (code === 'no-speech' || code === 'aborted')) {
+          conv.say(retryText);
+          speak(conv.speechOf(retryText), lang).then(() => openRef.current && startListening());
+          return;
+        }
+        setNotice(micError(e, lang));
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang]);
@@ -86,9 +94,10 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
   const run = (input: string, viaVoice: boolean, display?: string) => {
     const r = conv.process(input, display);
     if (!r) return;
+    const waiting = r.type === 'ask' || r.type === 'confirm' || !!r.yesNo;
     speak(conv.speechOf(r), lang).then((ok) => {
       if (!ok) setNotice(tr('noTts', lang));
-      if (viaVoice && supported && openRef.current && (r.type === 'ask' || r.type === 'confirm')) startListening();
+      if (viaVoice && supported && openRef.current && waiting) startListening(r.text);
     });
   };
 
@@ -112,6 +121,9 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
   }, [conv.messages, interim]);
 
   if (!start) return null;
+  const lastMsg = conv.messages[conv.messages.length - 1];
+  const current = lastMsg?.role === 'bot' && (lastMsg.result?.type === 'ask' || lastMsg.result?.type === 'confirm' || lastMsg.result?.yesNo)
+    ? (lastMsg.result.type === 'confirm' ? tr('confirmQ', lang) : lastMsg.text) : '';
   const close = () => {
     openRef.current = false;
     active.current?.stop();
@@ -133,6 +145,7 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
         </div>
         {!supported && <div className="notice notice-warn" data-testid="voice-unsupported-notice">{tr('noVoice', lang)}</div>}
         {notice && <div className="notice" data-testid="voice-notice">{notice}</div>}
+        {current && <div className="current-q" data-testid="voice-current-question">{current}</div>}
         <div className="chat" data-testid="conversation-messages">
           {conv.messages.map((m, i) => (
             <Bubble key={m.id} m={m} isLast={i === conv.messages.length - 1} onAnswer={(v, l) => run(v, false, l)} />
@@ -147,6 +160,7 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
         <div className="sheet-input">
           {supported && (
             <button className={`mini-mic ${listening ? 'live' : ''}`} onClick={() => (listening ? active.current?.stop() : startListening())}
+              title={listening ? tr('tapToFinish', lang) : tr('micLabel', lang)}
               aria-label={tr('micLabel', lang)} data-testid="conversation-mic-btn">
               {listening ? <Square size={20} /> : <Mic size={22} />}
             </button>

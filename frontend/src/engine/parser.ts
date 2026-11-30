@@ -33,6 +33,7 @@ export interface Parsed {
   work?: WorkDraft;
   pays: PayDraft[];
   date?: string;
+  dateGroups: DateGroup[];
   employer?: EmployerRef;
   numbers: number[];
   yes: boolean;
@@ -48,7 +49,7 @@ const TODAY = new Set(['आज', 'today', 'aaj', 'આજે', 'આજ']);
 const YESTERDAY = new Set(['कल', 'yesterday', 'kal', 'ગઈકાલે', 'કાલે', 'ગઇકાલે']);
 const DAY_BEFORE = new Set(['परसों', 'परसो', 'પરમદિવસે', 'પરમ']);
 const AGO = new Set(['पहले', 'ago', 'પહેલા', 'પહેલાં']);
-const DATE_WORDS = new Set(['तारीख', 'तारीक', 'tarikh', 'તારીખે', 'તારીખ', 'th', 'st', 'nd', 'rd', 'date']);
+const DATE_WORDS = new Set(['तारीख', 'तारीक', 'तारीखों', 'tarikh', 'તારીખે', 'તારીખ', 'th', 'st', 'nd', 'rd', 'date', 'dates']);
 const SPLIT = new Set(['|', 'और', 'तथा', 'फिर', 'लेकिन', 'and', 'then', 'but', 'અને', 'પછી', 'પરંતુ']);
 const GENERIC_VERBS = new Set(['किया', 'કર્યું']);
 const PLACE_STOP = new Set(['महीने', 'हफ्ते', 'दिन', 'दिनों', 'साल', 'घंटे', 'शिफ्ट', 'घर', 'साइट', 'फैक्ट्री', 'समय', 'खाते',
@@ -119,25 +120,79 @@ export function resolveEmployer(text: string, tokens: string[], employers: Emplo
   return n ? { name: pretty(n) } : undefined;
 }
 
-function parseDate(tokens: string[], today: Date, used: Set<number>): string | undefined {
-  for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i];
-    if (TODAY.has(t)) return iso(today);
-    if (YESTERDAY.has(t) || (t === 'ગઈ' && tokens[i + 1] === 'કાલે')) return iso(addDays(today, -1));
-    if (DAY_BEFORE.has(t)) return iso(addDays(today, -2));
-    if (isNum(t) && L.UNIT_WORDS.day.has(tokens[i + 1]) && AGO.has(tokens[i + 2])) {
-      used.add(i);
-      return iso(addDays(today, -Math.round(parseFloat(t))));
-    }
-    const n = parseInt(t, 10);
-    if (isNum(t) && n >= 1 && n <= 31 && (DATE_WORDS.has(tokens[i + 1]) || DATE_WORDS.has(tokens[i - 1]) || tokens[i - 1] === 'on')) {
-      used.add(i);
-      let d = new Date(today.getFullYear(), today.getMonth(), n);
-      if (d > today) d = new Date(today.getFullYear(), today.getMonth() - 1, n);
-      return iso(d);
-    }
+const LINK = new Set(['और', 'and', '|', 'અને', 'तथा', 'व', 'or']);
+const RANGE = new Set(['से', 'to', 'થી', 'till', 'तक', 'સુધી']);
+const FOR_MARK = new Set(['के', 'का', 'की', 'वाले', 'वाला', 'वाली', 'ના', 'નો', 'ની', 'નું', 'માટે', 'wale', 'ka', 'ke']);
+const DATE_SUFFIX = /^(તારીખના|તારીખની|તારીખનો|તારીખનું)$/;
+
+export interface DateGroup { dates: string[]; start: number; end: number; forWork: boolean }
+
+export function dayOfMonth(n: number, today: Date): string {
+  let d = new Date(today.getFullYear(), today.getMonth(), n);
+  if (d > today) d = new Date(today.getFullYear(), today.getMonth() - 1, n);
+  return iso(d);
+}
+
+const isDom = (t?: string) => !!t && isNum(t) && Number.isInteger(parseFloat(t)) && parseFloat(t) >= 1 && parseFloat(t) <= 31;
+
+function singleGroup(tokens: string[], i: number, today: Date): { dates: string[]; end: number; nums: number[] } | undefined {
+  const t = tokens[i];
+  if (TODAY.has(t)) return { dates: [iso(today)], end: i, nums: [] };
+  if (t === 'ગઈ' && tokens[i + 1] === 'કાલે') return { dates: [iso(addDays(today, -1))], end: i + 1, nums: [] };
+  if (YESTERDAY.has(t)) return { dates: [iso(addDays(today, -1))], end: i, nums: [] };
+  if (DAY_BEFORE.has(t)) return { dates: [iso(addDays(today, -2))], end: i, nums: [] };
+  if (isNum(t) && L.UNIT_WORDS.day.has(tokens[i + 1]) && AGO.has(tokens[i + 2])) {
+    return { dates: [iso(addDays(today, -Math.round(parseFloat(t))))], end: i + 2, nums: [i] };
   }
-  return undefined;
+  if (!isDom(t)) return undefined;
+  const nums = [i];
+  const vals = [parseInt(t, 10)];
+  const ranges: boolean[] = [];
+  let j = i;
+  while ((LINK.has(tokens[j + 1]) || RANGE.has(tokens[j + 1])) && isDom(tokens[j + 2])) {
+    ranges.push(RANGE.has(tokens[j + 1]));
+    vals.push(parseInt(tokens[j + 2], 10));
+    nums.push(j + 2);
+    j += 2;
+  }
+  let end = j;
+  if (DATE_WORDS.has(tokens[j + 1]) || DATE_SUFFIX.test(tokens[j + 1] ?? '')) end = j + 1;
+  else if (!(DATE_WORDS.has(tokens[i - 1]) || tokens[i - 1] === 'on')) return undefined;
+  const dates: string[] = [];
+  vals.forEach((v, k) => {
+    if (k > 0 && ranges[k - 1] && v > vals[k - 1] && v - vals[k - 1] <= 15) {
+      for (let x = vals[k - 1] + 1; x <= v; x++) dates.push(dayOfMonth(x, today));
+    } else dates.push(dayOfMonth(v, today));
+  });
+  return { dates, end, nums };
+}
+
+// Finds every spoken date ("आज", "कल और परसों", "12 और 13 तारीख", "10 से 13 तारीख") and whether it names the work day it pays for.
+export function parseDates(tokens: string[], today: Date, used: Set<number>): DateGroup[] {
+  const groups: DateGroup[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const g = singleGroup(tokens, i, today);
+    if (!g) continue;
+    g.nums.forEach((n) => used.add(n));
+    groups.push({ dates: g.dates, start: i, end: g.end, forWork: false });
+    i = g.end;
+  }
+  const merged: DateGroup[] = [];
+  for (const g of groups) {
+    const prev = merged[merged.length - 1];
+    if (prev && g.start === prev.end + 2 && (LINK.has(tokens[prev.end + 1]) || RANGE.has(tokens[prev.end + 1]))) {
+      prev.dates.push(...g.dates);
+      prev.end = g.end;
+    } else merged.push({ ...g, dates: [...g.dates] });
+  }
+  for (const g of merged) {
+    let k = g.end + 1;
+    if (tokens[k] === 'तक' || tokens[k] === 'સુધી') k++;
+    g.forWork = FOR_MARK.has(tokens[k]) || tokens[g.start - 1] === 'for' || DATE_SUFFIX.test(tokens[g.end] ?? '') ||
+      /(ના|ની|નો)$/.test(tokens[g.end] ?? '') && !TODAY.has(tokens[g.end]);
+    g.dates = Array.from(new Set(g.dates)).sort();
+  }
+  return merged;
 }
 
 interface Amt { value: number; idx: number; clause: number; role: 'rate' | 'total' | PayKind | 'unknown'; unit?: UnitCat; inferred?: boolean }
@@ -199,7 +254,8 @@ function detectLocation(tokens: string[], employerName?: string): string | undef
 export function parseUtterance(input: string, employers: Employer[], lang: 'hi' | 'gu' | 'en', today = new Date()): Parsed {
   const { tokens, text, isQuestion } = normalize(input);
   const used = new Set<number>();
-  const date = parseDate(tokens, today, used);
+  const dateGroups = parseDates(tokens, today, used);
+  const date = dateGroups[0]?.dates[0];
   const has = (s: Set<string>, from = 0, to = tokens.length) => tokens.slice(from, to).some((t) => s.has(t));
 
   // Clause boundaries
@@ -328,6 +384,7 @@ export function parseUtterance(input: string, employers: Employer[], lang: 'hi' 
     work,
     pays,
     date,
+    dateGroups,
     employer,
     numbers,
     yes: (short && has(L.YES_WORDS)) || L.YES_WORDS.has(first) || first === 'जी' || first === '1',

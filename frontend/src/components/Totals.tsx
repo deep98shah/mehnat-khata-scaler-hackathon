@@ -15,19 +15,12 @@ export function Totals() {
       <div className="metric metric-paid">
         <span className="metric-label">{tr('received', lang)}</span>
         <strong data-testid="metric-payments-received">{money(s.received)}</strong>
-        {s.advances > 0 && <small data-testid="metric-advance-included">{tr('inclAdvance', lang)} {money(s.advances)}</small>}
+        {s.extra > 0 && <small data-testid="metric-extra-received">{tr('credit', lang)} {money(s.extra)}</small>}
       </div>
-      {s.credit > 0 ? (
-        <div className="metric metric-credit">
-          <span className="metric-label">{tr('credit', lang)}</span>
-          <strong data-testid="metric-outstanding-balance">+{money(s.credit)}</strong>
-        </div>
-      ) : (
-        <div className="metric metric-due">
-          <span className="metric-label">{tr('outstanding', lang)}</span>
-          <strong data-testid="metric-outstanding-balance">{money(s.outstanding)}</strong>
-        </div>
-      )}
+      <div className="metric metric-due">
+        <span className="metric-label">{tr('outstanding', lang)}</span>
+        <strong data-testid="metric-outstanding-balance">{money(s.pending)}</strong>
+      </div>
     </section>
   );
 }

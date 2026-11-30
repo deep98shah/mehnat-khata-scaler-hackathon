@@ -39,17 +39,20 @@ Engine unit tests: `cd frontend && yarn test`
 ## How to use it
 
 1. **Home** opens in **Hindi**. Use the selector at the top right to switch between हिंदी / ગુજરાતી / English. The app remembers your choice.
-2. Tap the big **बोलकर बताइए** mic. This one button handles everything, so you just speak naturally:
-   - `आज रमेश के यहाँ दो दिन काम किया। रोज के 800 रुपये तय हुए थे।` → work entry, ₹1,600, asks for confirmation
-   - `आज रमेश के यहाँ दो दिन काम किया।` → asks for the agreed daily wage
-   - `आज मुझे 1,000 रुपये मिले।` → payment, asks who paid
-   - `आज 500 रुपये एडवांस मिले।` → advance, asks which employer it belongs to (you can choose "not linked")
-   - `आज रमेश के यहाँ काम भी किया और 800 रुपये भी मिले।` → work **and** payment; asks days + rate, then confirms both together
-   - `गुप्ता ने 200 रुपये काट लिए` → a reported deduction, kept separate and never subtracted from earnings
-   - Questions such as `इस महीने मैंने कितने दिन काम किया?`, `कुल कितनी कमाई हुई?`, `रमेश से कितने पैसे बाकी हैं?`, `मुझे पिछली बार कितना भुगतान मिला?`, `इस हफ्ते कितने घंटे काम किया?` → answered from saved records. Nothing is saved for a question.
-3. The assistant shows the transcript, asks follow-up questions, shows a summary card, reads it aloud and waits for **हाँ / नहीं**. You can say or tap your answer. You can also correct it, e.g. `नहीं, रोज के 900`.
-4. **My Records** shows totals, days/hours/shifts/pieces, employer-wise balances (amount due, or credit when payments are more than earnings), filters, delete, and **Reset demo data**.
-5. **Phone / IVR Demo** simulates a missed call → automatic callback → the Hindi greeting. After that you speak naturally, or use the keypad: `1` yes · `2` no · digits + `#` for a number · `*` repeat · `0` speak. Records saved here go into the same database. **IVR Simulation — no real phone call is placed.**
+2. Tap the big **बोलकर बताइए** mic. This one button handles everything. The assistant understands two things, "I worked" and "I got paid", plus questions:
+   - `आज रमेश के यहाँ काम किया` → asks the daily wage → asks **"पैसे मिल गए या बाकी हैं?"** → if received, asks how much. Paying less than the wage leaves the rest pending.
+   - `आज रमेश के यहाँ दो दिन काम किया, रोज के 800` → creates two days (yesterday and today) and asks you to confirm them
+   - `आज रमेश के यहाँ काम भी किया और 800 रुपये भी मिले` → a work day whose payment was received; only the missing details are asked
+   - `रमेश ने 1600 रुपये दिए` → asks "आज मिले?" → asks **"किस दिन के काम के पैसे हैं?"** → you say `8 और 9 तारीख`, `कल और परसों` or `10 से 13 तारीख`
+   - A payment is **always saved**, even for a day with no logged work. That day shows as "paid, work not logged", and the assistant offers to add the work day. Money above the day's wages shows as **extra received**, never as a negative balance.
+   - Questions such as `रमेश से कितने पैसे बाकी हैं?` (amount plus pending dates), `इस महीने मैंने कितने दिन काम किया?`, `कुल कितनी कमाई हुई?`, `मुझे पिछली बार कितना भुगतान मिला?` → answered from saved records. Nothing is saved for a question.
+3. The conversation asks one question at a time, shown in large text, then reads a summary and waits for **हाँ / नहीं**.
+   - The mic waits for about 2.5 seconds of silence before it stops, and opens again after each question. If nothing is heard, it repeats the question once.
+   - `दोबारा` repeats, `पीछे` goes back and `रद्द` cancels.
+   - `पता नहीं` / `बाद में` saves the day as pending, or offers to cancel.
+   - Saying `नहीं` at the summary asks what to change, e.g. `तारीख कल की` or `मज़दूरी 900`.
+4. **My Records** shows totals, paid / partly paid / pending days, employer-wise pending totals with their dates, extra received, "paid, work not logged" dates, filters, delete, and **Reset demo data**.
+5. **Phone / IVR Demo** simulates a missed call → automatic callback → the Hindi greeting. After that you speak naturally, or use the keypad: `1` yes / received · `2` no / pending · day number or amount + `#` · `*` repeat · `0` speak. Records saved here go into the same database. **IVR Simulation — no real phone call is placed.**
 
 Demo workers (fictional, switch on Home): **Raju Kumar** (construction, Jaipur: Ramesh, Sharma ji, Gupta Builders), **Sunita Devi** (domestic: Verma ji, Mehta family, Kapoor madam), **Mohan Patel** (textile, Surat: Patel Textiles, Shah Embroidery, Desai Godown).
 
@@ -95,10 +98,11 @@ The engine is modular. To add an AI model later, replace `parseUtterance()` in `
 
 ### Calculations
 
-- Earnings = quantity × agreed rate (daily, half-day, hourly, shift or piece)
-- Received = payments + advances (advances are also shown on their own)
-- Outstanding = max(0, earnings − received). If received is more than earnings, the extra is shown as **credit/advance**, never as a negative amount
-- Deductions are recorded as "reported" and are **not** subtracted from earnings
+- Each work day = one record at the agreed daily wage. Earnings = the sum of the daily wages.
+- Each payment names the work day(s) it is for. It fills the earliest of those days first. Anything left over is **extra received** from that employer. It is shown on its own and is not used up by later days.
+- A payment saved without dates (after "पता नहीं") counts towards the oldest unpaid days.
+- Pending = the unpaid part of each logged day. Day status: **paid**, **partly paid** or **pending**.
+- In this phase the voice flow covers daily wages only. Older advance, deduction, hourly, shift and piece records stay in storage but are hidden.
 
 ## Docs
 
