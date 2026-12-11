@@ -206,6 +206,14 @@ button { cursor: pointer; }
 .modal-backdrop { align-items: center; padding: 20px; }
 .modal { background: var(--card); border-radius: 20px; padding: 18px; max-width: 380px; width: 100%; }
 .modal p { margin: 0 0 8px; font-weight: 600; }
+.speech-model-modal h2 { margin: 0 0 8px; font-size: 1.2rem; }
+.model-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.model-actions .btn { width: 100%; }
+.model-progress { display: flex; flex-direction: column; gap: 8px; }
+.model-progress p { margin: 0; }
+.model-progress progress { width: 100%; accent-color: var(--brand); }
+.model-progress small { color: var(--muted); text-align: right; }
+.model-error { color: var(--ded); overflow-wrap: anywhere; }
 
 /* IVR */
 .ivr-banner { display: flex; gap: 8px; align-items: center; background: #1e2229; color: #fde68a; padding: 10px 12px; border-radius: 12px; font-weight: 700; font-size: 0.85rem; }

@@ -3,7 +3,7 @@ import { Mic, Send, Square, X } from 'lucide-react';
 import { useStore } from '../data/store';
 import { useConversation, type Msg } from '../hooks/useConversation';
 import { tr } from '../i18n';
-import { listen, recognitionSupported, speak, stopSpeaking, type Listening } from '../voice/speech';
+import { listen, recognitionSupportedFor, speak, stopSpeaking, type Listening } from '../voice/speech';
 import { SummaryCards } from './SummaryCards';
 import type { Lang } from '../types';
 
@@ -20,7 +20,10 @@ export function micError(e: unknown, lang: Lang) {
   const code = e instanceof Error ? e.message : String(e);
   if (code === 'not-allowed' || code === 'service-not-allowed') return tr('micDenied', lang);
   if (code === 'network') return tr('micNetwork', lang);
-  return tr('micNoSpeech', lang);
+  if (code === 'audio-capture' || code === 'capture-failed') return tr('micNoCapture', lang);
+  if (code === 'unsupported') return tr('noVoice', lang);
+  if (code === 'no-speech' || code === 'aborted') return tr('micNoSpeech', lang);
+  return code || tr('micNoSpeech', lang);
 }
 
 function Bubble({ m, isLast, onAnswer }: { m: Msg; isLast: boolean; onAnswer: (v: string, label: string) => void }) {
@@ -59,7 +62,7 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
   const active = useRef<Listening | null>(null);
   const openRef = useRef(false);
   const endRef = useRef<HTMLDivElement>(null);
-  const supported = recognitionSupported();
+  const supported = recognitionSupportedFor(lang);
   const open = !!start;
 
   // retryText: the question to repeat once if nothing is heard after an automatic re-open.

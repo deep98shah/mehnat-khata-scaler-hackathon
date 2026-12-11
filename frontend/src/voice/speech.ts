@@ -1,5 +1,6 @@
 import type { Lang } from '../types';
 import { LOCALE } from '../engine/format';
+import { listenWithShruti, shrutiReady } from './shruti';
 
 // Thin wrappers over the browser Web Speech API (recognition + synthesis) with honest capability checks.
 type AnyRec = {
@@ -31,7 +32,7 @@ const FIRST_WORD_MS = 8000;
 const MAX_MS = 45000;
 
 // Keeps listening until ~2.5 s of silence after the worker speaks; restarts if the browser stops early so words are not lost.
-export function listen(lang: Lang, onInterim: (t: string) => void): Listening {
+function listenWithBrowser(lang: Lang, onInterim: (t: string) => void): Listening {
   const C = Ctor();
   if (!C) return { promise: Promise.reject(new Error('unsupported')), stop: () => {} };
   let finalText = '';
@@ -114,6 +115,37 @@ export function listen(lang: Lang, onInterim: (t: string) => void): Listening {
     start();
   });
   return { promise, stop: () => finish() };
+}
+
+interface SpeechProvider {
+  supports: (lang: Lang) => boolean;
+  available: () => boolean;
+  listen: (lang: Lang, onInterim: (text: string) => void) => Listening;
+}
+
+const providers: SpeechProvider[] = [
+  {
+    supports: (lang) => lang === 'hi',
+    available: shrutiReady,
+    listen: (_lang, onInterim) => listenWithShruti(onInterim),
+  },
+  {
+    supports: () => true,
+    available: recognitionSupported,
+    listen: listenWithBrowser,
+  },
+];
+
+export function recognitionSupportedFor(lang: Lang): boolean {
+  return providers.some((provider) => provider.supports(lang) && provider.available());
+}
+
+export function listen(lang: Lang, onInterim: (text: string) => void): Listening {
+  const provider = providers.find((candidate) => candidate.supports(lang) && candidate.available());
+  return provider?.listen(lang, onInterim) ?? {
+    promise: Promise.reject(new Error('unsupported')),
+    stop: () => {},
+  };
 }
 
 let voices: SpeechSynthesisVoice[] = [];

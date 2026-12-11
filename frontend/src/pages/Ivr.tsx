@@ -3,7 +3,7 @@ import { Mic, Phone, PhoneIncoming, PhoneMissed, PhoneOff, Send, TriangleAlert }
 import { useStore } from '../data/store';
 import { useConversation } from '../hooks/useConversation';
 import { tr } from '../i18n';
-import { beep, listen, recognitionSupported, speak, stopSpeaking, type Listening } from '../voice/speech';
+import { beep, listen, recognitionSupportedFor, speak, stopSpeaking, type Listening } from '../voice/speech';
 import { micError } from '../components/VoiceSheet';
 import type { TurnResult } from '../engine/dialog';
 import type { Lang } from '../types';
@@ -27,7 +27,7 @@ export default function Ivr() {
   const phaseRef = useRef<Phase>('idle');
   const active = useRef<Listening | null>(null);
   const timers = useRef<number[]>([]);
-  const supported = recognitionSupported();
+  const supported = recognitionSupportedFor(lang);
   const lastBot = [...conv.messages].reverse().find((m) => m.role === 'bot');
   const saved = conv.messages.filter((m) => m.result?.type === 'saved').length;
 

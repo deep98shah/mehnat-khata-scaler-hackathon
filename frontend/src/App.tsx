@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BottomNav, type Tab } from './components/BottomNav';
 import { Header } from './components/Header';
 import { VoiceSheet, type SheetStart } from './components/VoiceSheet';
+import { HindiModelSetup } from './components/HindiModelSetup';
 import Home from './pages/Home';
 import Ivr from './pages/Ivr';
 import Records from './pages/Records';
@@ -25,6 +26,7 @@ export default function App() {
       {tab === 'ivr' && <Ivr />}
       <BottomNav tab={tab} onChange={setTab} />
       <VoiceSheet start={sheet} onClose={() => setSheet(null)} />
+      <HindiModelSetup lang={lang} />
     </div>
   );
 }
