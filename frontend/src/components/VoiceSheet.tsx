@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Mic, Send, Square, X } from 'lucide-react';
+import { Check, Mic, Send, Square, X } from 'lucide-react';
 import { useStore } from '../data/store';
 import { useConversation, type Msg } from '../hooks/useConversation';
 import { tr } from '../i18n';
-import { listen, recognitionSupportedFor, speak, stopSpeaking, type Listening } from '../voice/speech';
+import { isAmountField } from '../engine/dialog';
+import { listen, recognitionSupportedFor, speechEngine, speak, stopSpeaking, type Listening } from '../voice/speech';
 import { SummaryCards } from './SummaryCards';
 import type { Lang } from '../types';
 
@@ -31,14 +32,14 @@ function Bubble({ m, isLast, onAnswer }: { m: Msg; isLast: boolean; onAnswer: (v
   const r = m.result;
   return (
     <div className={`bubble-wrap ${m.role}`}>
-      <div className={`bubble bubble-${m.role}`} data-testid={m.role === 'user' ? 'transcript-bubble-user' : 'transcript-bubble-assistant'}>
-        {m.text}
+      <div className={`bubble bubble-${m.role} ${isLast && m.role === 'bot' ? 'latest' : ''}`} data-testid={m.role === 'user' ? 'transcript-bubble-user' : 'transcript-bubble-assistant'}>
+        {!!r?.summary?.length && r.type === 'confirm' ? tr('confirmQ', lang) : m.text}
       </div>
       {r?.summary && <SummaryCards cards={r.summary} />}
       {isLast && (r?.type === 'confirm' || r?.yesNo) && (
         <div className="confirm-row">
-          <button className="btn btn-yes" onClick={() => onAnswer(YES[lang], tr('yes', lang))} data-testid="voice-confirm-yes-btn">{tr('yes', lang)}</button>
-          <button className="btn btn-no" onClick={() => onAnswer(NO[lang], tr('no', lang))} data-testid="voice-confirm-no-btn">{tr('no', lang)}</button>
+          <button className="btn btn-yes" onClick={() => onAnswer(YES[lang], tr('yes', lang))} data-testid="voice-confirm-yes-btn"><Check size={22} strokeWidth={2.6} /> {tr('yes', lang)}</button>
+          <button className="btn btn-no" onClick={() => onAnswer(NO[lang], tr('no', lang))} data-testid="voice-confirm-no-btn"><X size={22} strokeWidth={2.6} /> {tr('no', lang)}</button>
         </div>
       )}
       {isLast && !!r?.choices?.length && (
@@ -63,6 +64,8 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
   const openRef = useRef(false);
   const endRef = useRef<HTMLDivElement>(null);
   const supported = recognitionSupportedFor(lang);
+  const engine = speechEngine(lang);
+  const amountAsked = conv.last?.type === 'ask' && isAmountField(conv.last.field);
   const open = !!start;
 
   // retryText: the question to repeat once if nothing is heard after an automatic re-open.
@@ -124,9 +127,6 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
   }, [conv.messages, interim]);
 
   if (!start) return null;
-  const lastMsg = conv.messages[conv.messages.length - 1];
-  const current = lastMsg?.role === 'bot' && (lastMsg.result?.type === 'ask' || lastMsg.result?.type === 'confirm' || lastMsg.result?.yesNo)
-    ? (lastMsg.result.type === 'confirm' ? tr('confirmQ', lang) : lastMsg.text) : '';
   const close = () => {
     openRef.current = false;
     active.current?.stop();
@@ -144,11 +144,11 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
       <div className="sheet" onClick={(e) => e.stopPropagation()} data-testid="conversation-sheet-container">
         <div className="sheet-head">
           <span className="sheet-title">{tr('sheetTitle', lang)}</span>
+          {engine && <span className="engine-chip" data-testid="voice-engine-label">{tr(engine === 'device' ? 'engineDevice' : 'engineOnline', lang)}</span>}
           <button className="icon-btn" onClick={close} aria-label={tr('close', lang)} data-testid="conversation-close-btn"><X size={22} /></button>
         </div>
         {!supported && <div className="notice notice-warn" data-testid="voice-unsupported-notice">{tr('noVoice', lang)}</div>}
         {notice && <div className="notice" data-testid="voice-notice">{notice}</div>}
-        {current && <div className="current-q" data-testid="voice-current-question">{current}</div>}
         <div className="chat" data-testid="conversation-messages">
           {conv.messages.map((m, i) => (
             <Bubble key={m.id} m={m} isLast={i === conv.messages.length - 1} onAnswer={(v, l) => run(v, false, l)} />
@@ -169,7 +169,8 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
             </button>
           )}
           <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submit()}
-            placeholder={tr('typeHere', lang)} data-testid="voice-fallback-text-input" />
+            inputMode={amountAsked ? 'numeric' : 'text'}
+            placeholder={tr(amountAsked ? 'typeAmount' : 'typeHere', lang)} data-testid="voice-fallback-text-input" />
           <button className="send-btn" onClick={submit} aria-label={tr('send', lang)} data-testid="voice-fallback-submit-btn"><Send size={20} /></button>
         </div>
       </div>

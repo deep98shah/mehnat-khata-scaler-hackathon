@@ -2,113 +2,122 @@
 
 **मेहनत का हिसाब, आपके हाथ में।**
 
-Mehnat Khata is a multilingual, voice-first, installable PWA where daily-wage and temporary workers can keep their own record of work, agreed wages, attendance, advances, deductions and payments received. It is built for construction, farm, domestic, factory/textile, warehouse, hospitality, sanitation, event and other workers paid by the day, half-day, hour, shift or piece.
+Mehnat Khata is a voice-first record of work and wages for daily-wage workers in India. Workers keep track of the days they worked, the wage agreed for each day, the money they received and what is still pending. They do it by talking to one microphone, in Hindi, Gujarati or English.
 
 > Hackathon prototype. Every record is **worker-reported**. Records are not legally verified debts.
 
 ---
 
-## Quick start (Docker)
+## Try it
+
+**Deployed:** _add the Render URL here after deploying_
+
+1. Open the link on a phone (Chrome on Android, Safari on iPhone). It opens in Hindi; switch language at the top.
+2. Tap **डेमो खाता देखें** (Try the demo account). The app shows a **Demo OTP** on screen. No SMS is sent; this is not real verification.
+3. Or log in with your own 10-digit mobile number. You get a new, empty, private khata.
+
+## Run locally
+
+Docker (one container: app + API, data in `./data`):
 
 ```bash
-git clone <this-repo> mehnat-khata
-cd mehnat-khata
-docker compose up --build
+docker compose up --build        # http://localhost:3000
 ```
 
-Open **http://localhost:3000**. That is the full app: the PWA and the API, served by one Node.js container.
-
-- You do **not** need a `.env` file or any API key.
-- Data is saved in `./data/mehnat-khata.json`. That folder is mounted into the container at `/data`, so records stay after `docker compose down` / `up` and after restarts.
-- On the first start the server has no data. The app loads the fictional demo profiles and syncs them to the server.
-
-Stop: `Ctrl+C`, or `docker compose down`.
-
-## Run without Docker (Node 20+, Yarn 1)
+Without Docker (Node 20+):
 
 ```bash
-cd frontend && yarn install && yarn build && cd ..
-cd server && yarn install && cd ..
-node server/index.js        # serves frontend/dist + /api on http://localhost:3000
+cd frontend && yarn install && yarn build && cd ..     # or: npm install && npm run build
+cd server && npm ci && cd ..
+node server/index.js                                  # http://localhost:3000
 ```
 
-Dev mode with hot reload: run `PORT=8002 node server/index.js`, then in `frontend/` run `yarn dev`. Vite runs on :5173 and proxies `/api` to :8002.
+Dev mode with hot reload: `PORT=8002 node server/index.js`, then `cd frontend && yarn dev` (Vite on :5173 proxies `/api` to :8002).
 
-Engine unit tests: `cd frontend && yarn test`
+Tests: `cd frontend && npx vitest run` (ledger + conversation) and `cd server && npm test` (login, privacy, validation).
 
-## How to use it
+The microphone needs HTTPS on a phone. `localhost` works on the Mac; for a phone, use the deployed link.
 
-1. **Home** opens in **Hindi**. Use the selector at the top right to switch between हिंदी / ગુજરાતી / English. The app remembers your choice.
-2. Tap the big **बोलकर बताइए** mic. This one button handles everything. The assistant understands two things, "I worked" and "I got paid", plus questions:
-   - `आज रमेश के यहाँ काम किया` → asks the daily wage → asks **"पैसे मिल गए या बाकी हैं?"** → if received, asks how much. Paying less than the wage leaves the rest pending.
-   - `आज रमेश के यहाँ दो दिन काम किया, रोज के 800` → creates two days (yesterday and today) and asks you to confirm them
-   - `आज रमेश के यहाँ काम भी किया और 800 रुपये भी मिले` → a work day whose payment was received; only the missing details are asked
-   - `रमेश ने 1600 रुपये दिए` → asks "आज मिले?" → asks **"किस दिन के काम के पैसे हैं?"** → you say `8 और 9 तारीख`, `कल और परसों` or `10 से 13 तारीख`
-   - A payment is **always saved**, even for a day with no logged work. That day shows as "paid, work not logged", and the assistant offers to add the work day. Money above the day's wages shows as **extra received**, never as a negative balance.
-   - Questions such as `रमेश से कितने पैसे बाकी हैं?` (amount plus pending dates), `इस महीने मैंने कितने दिन काम किया?`, `कुल कितनी कमाई हुई?`, `मुझे पिछली बार कितना भुगतान मिला?` → answered from saved records. Nothing is saved for a question.
-3. The conversation asks one question at a time, shown in large text, then reads a summary and waits for **हाँ / नहीं**.
-   - The mic waits for about 2.5 seconds of silence before it stops, and opens again after each question. If nothing is heard, it repeats the question once.
-   - `दोबारा` repeats, `पीछे` goes back and `रद्द` cancels.
-   - `पता नहीं` / `बाद में` saves the day as pending, or offers to cancel.
-   - Saying `नहीं` at the summary asks what to change, e.g. `तारीख कल की` or `मज़दूरी 900`.
-4. **My Records** shows totals, paid / partly paid / pending days, employer-wise pending totals with their dates, extra received, "paid, work not logged" dates, filters, delete, and **Reset demo data**.
-5. **Phone / IVR Demo** simulates a missed call → automatic callback → the Hindi greeting. After that you speak naturally, or use the keypad: `1` yes / received · `2` no / pending · day number or amount + `#` · `*` repeat · `0` speak. Records saved here go into the same database. **IVR Simulation — no real phone call is placed.**
+## What a worker can do
 
-Demo workers (fictional, switch on Home): **Raju Kumar** (construction, Jaipur: Ramesh, Sharma ji, Gupta Builders), **Sunita Devi** (domestic: Verma ji, Mehta family, Kapoor madam), **Mohan Patel** (textile, Surat: Patel Textiles, Shah Embroidery, Desai Godown).
+One mic for everything. The assistant asks one question at a time, reads back a summary and saves only after a clear **हाँ**.
 
-## Voice and fallbacks
+- **"I worked"**: `आज रमेश के यहाँ काम किया` → daily wage? → paid or pending? → how much? → summary → हाँ.
+- **"I got paid"**: `रमेश ने 1600 रुपये दिए` → today? → for which days' work? (`कल और परसों`, `12 और 13 तारीख`, `10 से 13 तारीख`, `सब बाकी दिनों के`).
+  - Every payment is tied to work dates. If the worker can't say, the assistant asks once more, then offers to cancel.
+  - If a stated day has **no work logged**, the assistant asks that day's wage in the same conversation. One "हाँ" saves both. If the worker says `पता नहीं`, the money is saved as *received, work not logged* and stays separate.
+- **Both at once**: `आज रमेश के यहाँ काम किया और 800 रुपये मिले` → asks only what is missing.
+- **Questions** (never change records): `रमेश से कितने पैसे बाकी हैं?`, `इस महीने कितने दिन काम किया?`, `कुल कितनी कमाई हुई?`, `आखिरी पेमेंट कब मिला?`
+- **Safety**: the same employer + date can't be logged twice. A repeated payment sentence isn't saved twice. "हाँ, लेकिन 900" is treated as a correction, not a yes. Spoken amounts like `साढ़े आठ सौ` (850), `आठसो`/`આઠસો` (800) and `800 नहीं 900` (900) are understood.
+- **Phone / IVR (simulated)**: missed call → callback → the same conversation with keypad input. **No real phone call is placed.**
 
-- Listening uses the browser **Web Speech API** (`hi-IN`, `gu-IN`, `en-IN`). Speaking uses **speechSynthesis**.
-- If the browser has no speech recognition (Firefox, some in-app browsers), the app says so clearly and gives you a text box in the same conversation. Everything else still works.
-- If the device has no voice for the selected language (Gujarati voices are often missing), the reply is shown as text and the app tells you that.
-- Chrome's speech recognition uses Google's online service. When you are **offline**, type instead. All other features work offline.
+## How the money is counted
 
-## Offline and PWA
+Workdays and payments are separate records.
 
-- `manifest.webmanifest` and the service worker (`frontend/public/sw.js`) make the app installable ("Add to Home screen") and let the app load offline.
-- Records are saved on the device first (localStorage) and queued. They sync to the server JSON file when you are back online. The chip in the header shows "Saved", "pending sync" or "Offline".
+- When a payment is saved, the app decides **once** how it applies to that employer's workdays for the dates the worker named. The earliest day is filled first, never above its remaining wage. This split is **stored** with the payment.
+- Leftover money is **unlinked** if any named date had no logged work, otherwise **extra received**. The two are shown separately. Neither is used up by later work.
+- A workday logged later is **never** matched to an older payment, even for the same employer and date.
+- Pending = each day's wage minus what was applied to it. Received = all payments. Every total is calculated from saved records.
+- Amounts are whole rupees.
+
+## Login and privacy
+
+- Phone number + OTP. The OTP step runs on the server: codes are hashed, expire in 5 minutes, allow 5 tries and can be resent after 30 seconds. Sessions use random tokens stored only as hashes.
+- **The OTP is a demo.** `OTP_PROVIDER=demo` shows the code on screen. A real SMS provider plugs in as one file under `server/otp/` (see `server/otp/index.js`). Nothing else changes.
+- Each worker only ever sees their own records. The server validates every entry: whole-rupee amounts, one workday per employer and date, and payments that can't pay a day more than its wage.
+
+## Offline
+
+- The app is an installable PWA. Records are saved on the phone first and sent to the server when online. The header shows *Saved*, *pending sync* or *Offline*.
+- Logging in needs internet.
+- **Voice offline:** Hindi can use **Shruti**, an on-device speech model (about 30 MB, downloaded once from a card on Home, Apache-2.0). It has not been benchmarked on low-end phones. Otherwise the browser's speech recognition is used, which in Chrome needs internet. Typing always works.
 
 ## Architecture
 
 ```
 frontend/  React 19 + TypeScript + Vite PWA
-  src/engine/      local multilingual intent engine (no external API)
-    normalize.ts   digits (०-९, ૦-૯), number words (दो, પાંચ, hundred, हज़ार, डेढ़, साढ़े…), punctuation
-    lexicon.ts     hi/gu/en + Hinglish vocabulary for work, payment, advance, deduction, units, questions
-    parser.ts      clause splitting, amount roles (rate / payment / advance / deduction / total), quantity, date, employer
-    dialog.ts      conversation state machine: clarify → summarise → confirm → save (shared by app + IVR)
-    query.ts       answers questions from stored records
-    messages.ts    every assistant sentence in 3 languages
-  src/data/        seed data, ledger calculations, offline-first sync store
-  src/voice/       Web Speech recognition + synthesis wrappers
-server/    Node.js + Express: JSON persistence (atomic writes) + static hosting on :3000
-Dockerfile, docker-compose.yml   single container, ./data volume
+  src/engine/     rule-based hi/gu/en understanding and the conversation state machine (no AI service, no API key)
+  src/data/       ledger (stored allocations, totals), offline store with sync queue, demo data
+  src/voice/      browser speech + optional on-device Shruti (Hindi)
+  src/pages/      Login, Home, मेरा हिसाब (records), Phone/IVR simulation
+server/    Node.js + Express
+  auth.js         phone + OTP, sessions
+  otp/            OTP providers (demo now; SMS later)
+  sync.js         per-worker validation of queued changes
+  storage/        Postgres (when DATABASE_URL is set) or a JSON file
+render.yaml       Render blueprint: Docker web service + Postgres
 ```
-
-The engine is modular. To add an AI model later, replace `parseUtterance()` in `parser.ts` with a call to the model that returns the same `Parsed` shape. The dialog, confirmation and ledger code stay the same.
 
 ### API
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/health` | health and storage location |
-| GET | `/api/state` | full saved state (`{empty:true}` before the first sync) |
-| POST | `/api/sync` | apply queued ops `{ops:[{type:'upsert'|'deleteRecord'|'replace', …}]}` |
-| GET | `/api/summary/:workerId` | totals for one worker (for future IVR/SMS backends) |
+| GET | `/api/health` | status, storage kind, OTP provider |
+| POST | `/api/auth/otp/request` | `{phone}` → sends an OTP (demo: returns it) |
+| POST | `/api/auth/otp/verify` | `{phone, code}` → `{token, worker}` |
+| POST | `/api/auth/logout` | ends the session |
+| GET/PATCH | `/api/me` | the logged-in worker; set name |
+| GET | `/api/state` | this worker's employers and records |
+| POST | `/api/sync` | apply queued changes; returns state and any rejected entries |
+| GET | `/api/summary` | this worker's totals |
 
-### Calculations
+All but health and auth need `Authorization: Bearer <token>`.
 
-- Each work day = one record at the agreed daily wage. Earnings = the sum of the daily wages.
-- Each payment names the work day(s) it is for. It fills the earliest of those days first. Anything left over is **extra received** from that employer. It is shown on its own and is not used up by later days.
-- A payment saved without dates (after "पता नहीं") counts towards the oldest unpaid days.
-- Pending = the unpaid part of each logged day. Day status: **paid**, **partly paid** or **pending**.
-- In this phase the voice flow covers daily wages only. Older advance, deduction, hourly, shift and piece records stay in storage but are hidden.
+## Deploy on Render
+
+1. Push this repo to GitHub.
+2. Render → **New → Blueprint** → choose the repo. `render.yaml` creates the web service and a Postgres database.
+3. Open the service URL. Render's free Postgres expires after 30 days.
+4. A free web service sleeps after 15 minutes without visits, and the first visit then takes about a minute. Open the link a few minutes before a demo.
+
+The database connection uses SSL for public host names and none for Render's internal host name; add `?sslmode=require` or `?sslmode=disable` to `DATABASE_URL` to override.
 
 ## Docs
 
-- [`docs/demo-script.md`](docs/demo-script.md): three-minute demo script
-- [`docs/pitch-deck-outline.md`](docs/pitch-deck-outline.md): pitch deck outline
-- [`docs/limitations.md`](docs/limitations.md): limitations, including what a real IVR needs
+- [`docs/demo-script.md`](docs/demo-script.md): three-minute demo
+- [`docs/limitations.md`](docs/limitations.md): what is and isn't verified
+- [`PRODUCT.md`](PRODUCT.md): product specification
 
 ## Licence
 

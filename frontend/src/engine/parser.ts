@@ -46,10 +46,10 @@ export const iso = (d: Date) =>
 export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
 const TODAY = new Set(['आज', 'today', 'aaj', 'આજે', 'આજ']);
-const YESTERDAY = new Set(['कल', 'yesterday', 'kal', 'ગઈકાલે', 'કાલે', 'ગઇકાલે']);
+const YESTERDAY = new Set(['कल', 'yesterday', 'kal', 'ગઈકાલે', 'કાલે', 'ગઇકાલે', 'ગઈકાલ', 'ગઈકાલના', 'ગઈકાલની', 'ગઈકાલનો', 'કાલના']);
 const DAY_BEFORE = new Set(['परसों', 'परसो', 'પરમદિવસે', 'પરમ']);
 const AGO = new Set(['पहले', 'ago', 'પહેલા', 'પહેલાં']);
-const DATE_WORDS = new Set(['तारीख', 'तारीक', 'तारीखों', 'tarikh', 'તારીખે', 'તારીખ', 'th', 'st', 'nd', 'rd', 'date', 'dates']);
+const DATE_WORDS = new Set(['तारीख', 'तारीक', 'तारीखों', 'तारीखें', 'तारीखे', 'tarikhen', 'tarikh', 'તારીખે', 'તારીખ', 'th', 'st', 'nd', 'rd', 'date', 'dates']);
 const SPLIT = new Set(['|', 'और', 'तथा', 'फिर', 'लेकिन', 'and', 'then', 'but', 'અને', 'પછી', 'પરંતુ']);
 const GENERIC_VERBS = new Set(['किया', 'કર્યું']);
 const PLACE_STOP = new Set(['महीने', 'हफ्ते', 'दिन', 'दिनों', 'साल', 'घंटे', 'शिफ्ट', 'घर', 'साइट', 'फैक्ट्री', 'समय', 'खाते',
@@ -67,14 +67,53 @@ const badName = (t?: string) =>
 
 const pretty = (s: string) => s.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
+// Endings that may be joined to a name: "रमेशजी", "રમેશભાઈએ", "રમેશે". Anything else ("रमेशलाल") is a different person.
+const NAME_SUFFIX = ['', 'जी', 'भाई', 'ji', 'bhai', 'ભાઈ', 'જી', 'ે', 'એ', 'ને', 'ના', 'ની', 'નો', 'નું', 'ભાઈએ', 'ભાઈને', 'ભાઈના', 'ભાઈની', 'ભાઈનો', 'જીએ', 'જીને', 'જીના'];
+
+const LAST_WORD = new Set(['आखिरी', 'आखरी', 'पिछली', 'पिछला', 'last', 'છેલ્લે', 'છેલ્લી', 'છેલ્લો']);
+const PAYMENT_NOUN = new Set(['पेमेंट', 'पेमेन्ट', 'एमेंट', 'payment', 'भुगतान', 'પેમેન્ટ', 'ચુકવણી']);
+
+function hasName(tokens: string[], name: string[], suffixes = NAME_SUFFIX): boolean {
+  for (let i = 0; i + name.length <= tokens.length; i++) {
+    const last = name.length - 1;
+    if (!name.slice(0, last).every((w, k) => tokens[i + k] === w)) continue;
+    const t = tokens[i + last];
+    if (t.startsWith(name[last]) && suffixes.includes(t.slice(name[last].length))) return true;
+  }
+  return false;
+}
+
+// Spellings speech recognisers mix up in names: श/ष/स, ब/व, ण/न, short/long vowels, halant. "रमेस" = "रमेश", "सर्मा" = "शर्मा".
+// Only these sound-alike swaps are folded; "वर्मा" and "शर्मा" stay different people.
+// प/ब/व: recognisers swap the lip sounds ("वर्मा जी" was heard as "परमाजी").
+const fold = (w: string) => w.replace(/[शष]/g, 'स').replace(/[वप]/g, 'ब').replace(/ण/g, 'न').replace(/ी/g, 'ि').replace(/ू/g, 'ु')
+  .replace(/्/g, '').replace(/ं/g, 'न');
+const FOLDED_SUFFIX = NAME_SUFFIX.map(fold);
+
+function soundsLike(tokens: string[], name: string[]): boolean {
+  if (name.join('').length < 3) return false;
+  return hasName(tokens.map(fold), name.map(fold), FOLDED_SUFFIX);
+}
+
+// Matches whole words only; the longest known name wins ("गुप्ता बिल्डर्स" over "गुप्ता").
+// If nothing matches exactly, a sound-alike spelling of exactly one known employer is accepted.
 export function matchKnownEmployer(text: string, employers: Employer[]): Employer | undefined {
-  const hay = ` ${text} `;
+  const exact = matchExact(text, employers);
+  if (exact) return exact;
+  const tokens = text.split(' ').filter(Boolean);
+  const hits = employers.filter((e) => [e.name, ...e.aliases, ...Object.values(e.names ?? {})]
+    .some((a) => soundsLike(tokens, normAlias(a ?? '').replace(/\s*\|\s*/g, ' ').trim().split(' '))));
+  return hits.length === 1 ? hits[0] : undefined;
+}
+
+function matchExact(text: string, employers: Employer[]): Employer | undefined {
+  const tokens = text.split(' ').filter(Boolean);
   let best: Employer | undefined;
   let bestLen = 0;
   for (const e of employers) {
     for (const a of [e.name, ...e.aliases, ...Object.values(e.names ?? {})]) {
-      const n = normAlias(a ?? '');
-      if (n.length >= 2 && hay.includes(n) && n.length > bestLen) {
+      const n = normAlias(a ?? '').replace(/\s*\|\s*/g, ' ').trim();
+      if (n.length >= 2 && n.length > bestLen && hasName(tokens, n.split(' '))) {
         best = e;
         bestLen = n.length;
       }
@@ -188,7 +227,8 @@ export function parseDates(tokens: string[], today: Date, used: Set<number>): Da
   for (const g of merged) {
     let k = g.end + 1;
     if (tokens[k] === 'तक' || tokens[k] === 'સુધી') k++;
-    g.forWork = FOR_MARK.has(tokens[k]) || tokens[g.start - 1] === 'for' || DATE_SUFFIX.test(tokens[g.end] ?? '') ||
+    // "तारीखें" is how recognisers often write a fused "तारीख के".
+    g.forWork = FOR_MARK.has(tokens[k]) || tokens[g.start - 1] === 'for' || /^तारीखे[ं]?$/.test(tokens[g.end] ?? '') || DATE_SUFFIX.test(tokens[g.end] ?? '') ||
       /(ના|ની|નો)$/.test(tokens[g.end] ?? '') && !TODAY.has(tokens[g.end]);
     g.dates = Array.from(new Set(g.dates)).sort();
   }
@@ -376,7 +416,9 @@ export function parseUtterance(input: string, employers: Employer[], lang: 'hi' 
     work.location = detectLocation(tokens, work.employer?.name);
   }
 
-  const qWords = has(L.QUESTION_WORDS);
+  // "आखिरी पेमेंट (कब) मिला": the question word is often lost ("अब", "कम"), but "last payment" with no amount is still a question.
+  const lastPayAsk = amts.length === 0 && tokens.some((t, i) => LAST_WORD.has(t) && PAYMENT_NOUN.has(tokens[i + 1]));
+  const qWords = has(L.QUESTION_WORDS) || lastPayAsk;
   const short = tokens.length <= 4;
   const first = tokens[0];
   return {

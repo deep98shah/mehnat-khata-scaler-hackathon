@@ -1,44 +1,54 @@
 # Limitations of the prototype
 
+## What has been verified, and where
+
+| Area | Status |
+|---|---|
+| Ledger and conversation engine | 46 automated tests (`frontend`), including PRODUCT.md §23 accounting cases and §24 sentences |
+| Login, privacy, server validation | 14 automated tests (`server`) on the JSON-file storage |
+| Postgres storage | Written and type-checked; **not yet run against a real database** |
+| Mac (Chrome) | Built and served locally; API flows checked with scripted conversations |
+| iPhone Safari | Not yet tested at the time of writing |
+| Android, low-end phones | **Not tested**. No device available |
+| Offline voice (Shruti) | Integrated; tested on one speaker's 22 recorded sentences (21 fully understood). Not measured for other speakers, noise, memory or battery |
+
+## Login is a demo
+
+- The OTP is shown on screen ("Demo OTP — no SMS sent"). **It does not verify that the person owns the number.**
+- Expiry, attempt limits, resend throttling and hashed sessions are already enforced on the server. A real SMS provider (and DLT registration in India) is still needed. It plugs in under `server/otp/`.
+- Not built yet: account recovery, changing a phone number, account deletion, data export.
+
 ## The IVR is simulated
-- The **Phone / IVR Demo** screen is a **simulation in the browser**. **No real phone call is placed.** No missed call is received and no automated callback is made. The screen says this clearly: "IVR Simulation — no real phone call is placed".
-- The simulator uses the same intent engine, conversation and database as the smartphone app. That shows how the IVR would behave, but the phone network, the telephony audio and the callback are all simulated.
 
-### What a real missed-call + IVR integration needs
-1. **A virtual number from a telephony provider** (Exotel, Knowlarity, Ozonetel, Twilio, Plivo or similar), with missed-call detection and outbound-call permissions in India (DLT/TRAI compliance for outbound calls and SMS).
-2. **A webhook endpoint** (e.g. `POST /api/telephony/missed-call`) that receives the caller's number and starts an automatic callback through the provider's API.
-3. **Call-flow handling** (provider XML/JSON, such as ExoML, TwiML or Plivo XML) that:
-   - plays the greeting (pre-recorded audio or TTS),
-   - records or streams the caller's speech,
-   - collects DTMF keypad input (1 = confirm, 2 = change, digits + #).
-4. **Telephony-grade speech-to-text** for 8 kHz phone audio in Hindi and Gujarati (e.g. Bhashini, Sarvam, Google, Azure), because browser Web Speech is not available on a phone call.
-5. **Text-to-speech** in Hindi and Gujarati for replies (provider TTS or pre-generated prompts).
-6. **Caller identity**: map the phone number to a worker profile, with OTP or PIN verification before records are read out.
-7. Server-side use of the existing engine (`frontend/src/engine/*`). It is plain TypeScript with no browser dependency, so it can run in Node.
-8. Costs, rate limits, call-recording consent and data-retention policies.
+- The **Phone / IVR** screen is a **simulation in the browser**. **No real phone call is placed.**
+- A real version needs: a telephony provider and virtual number (Exotel, Knowlarity, Ozonetel, Twilio, Plivo), a missed-call webhook and callback, call-flow XML with DTMF, speech-to-text for 8 kHz phone audio in Hindi/Gujarati, text-to-speech prompts, and caller verification before reading out records. The conversation engine is plain TypeScript and can run on the server.
 
-## Voice recognition and speech
-- Recognition uses the browser's **Web Speech API**. It works best in Chrome/Edge on Android and desktop. Firefox and some in-app browsers do not support it. The app detects this and offers a text box instead.
-- In Chrome, recognition is processed online by the browser vendor's service, so **voice input needs internet**. Offline, users type, and everything else keeps working.
-- Speech synthesis depends on the voices installed on the device. **Gujarati voices are often missing.** In that case the reply is shown as text with a notice.
-- Recognition quality varies with accents, background noise and mixed language.
+## Voice
 
-## Intent engine
-- **Phase 1 covers daily wages only.** The voice flow records work days at a daily wage, payments received linked to work dates, and questions.
-  - Advances, deductions, half-days, overtime, and hourly, shift or piece-rate work are not in this phase. If the worker mentions them, the assistant says so politely.
-  - Records of those kinds that were saved earlier stay in storage but are hidden.
-- The local engine is rule-based. It understands common Hindi, Gujarati, English and Hinglish phrasing, but not every dialect or long story.
-- New employer names are taken from patterns such as "X के यहाँ", "X ने", "X ને ત્યાં" and "at X". Unclear answers are asked again with an example; the engine never guesses.
-- Dates it understands: आज / कल / परसों, "N दिन पहले", "12 तारीख", "12 और 13 तारीख", "10 से 13 तारीख", "कल और परसों". "12 तारीख" means the most recent 12th that is not in the future. Weekday names are not supported yet.
-- "दो दिन काम किया" without dates means the last two days ending today (or ending on the date spoken). This is always confirmed before saving.
-- A payment fills the earliest of its stated days first. Extra received is shown on its own and is not automatically used up by later work days.
-- Listening waits about 2.5 seconds of silence. Some browsers still stop listening on their own; the app keeps the words heard so far and resumes listening.
-- "This week" = the last 7 days, including today. "This month" = the calendar month.
+- **Hindi offline:** Shruti runs on the device after a one-time ~30 MB download. Words appear on screen while you speak; this provisional text can change, and only the final text is used. On one speaker's 22 recorded test sentences, 21 were fully understood. We also tried Vosk, another offline recognizer, and it did worse (19 of 22). Accuracy for other speakers, background noise and low-memory phones is unmeasured.
+- **Common misrecognitions are repaired only where the meaning is clear:** for example "no sir" as "नौ सौ" when an amount was asked, or "यहाँ" as "हाँ" at a yes/no question. Unusual amounts are read back as a question, e.g. "₹18 या ₹1,800?".
+- **Gujarati and English** use the browser's speech recognition. In Chrome this needs internet. iPhone Safari has its own recognition.
+- Spoken replies use the phone's own voices. Hindi replies say amounts and dates as words ("अठारह सौ रुपये", "बारह दिसंबर"). On iPhone the basic Lekha voice is used unless "Lekha (Enhanced)" is downloaded; the app shows a tip for this.
+- **Gujarati replies are not spoken.** iPhone, Mac and Chrome have no Gujarati voice, so the reply is shown as text. Neural or cloud voices are planned for later.
+- Typing works everywhere.
 
-## Data and security
-- There are no user accounts or login. The demo has fictional worker profiles and one shared JSON database. A real deployment needs authentication (e.g. phone OTP), per-worker data isolation, encryption at rest and consent flows.
-- Offline sync is last-write-wins at record level. Records use client-generated IDs, so replays are idempotent. There is no multi-device conflict resolution.
-- "Reset demo data" replaces **all** workers' records with the original demo data.
+## Understanding
 
-## Legal
-- All records are **worker-reported**. They are not legally verified debts or contracts. Balances are labelled "recorded outstanding" and deductions are kept as "reported", not applied.
+- Rule-based, not an AI model. It understands common Hindi, Gujarati, English and Hinglish phrasing, but not every dialect or long story.
+- Dates: आज / कल / परसों, "N दिन पहले", "12 तारीख", "12 और 13 तारीख", "10 से 13 तारीख", "सब बाकी दिनों के". "12 तारीख" means the most recent 12th that is not in the future. Weekday names are not supported.
+- "दो दिन काम किया" without dates means the last two days ending today. This is always read back before saving.
+- Only daily wages. Half-days, overtime, hourly, shift, piece-rate, advances and deductions are planned for later; the assistant says so.
+
+## Accounting choices
+
+- Amounts are whole rupees stored as integers (not paise). Fractional amounts are rejected.
+- A payment's split across workdays is decided once, when it is saved. If a workday is later deleted, the money it had received shows as *received, work not logged*.
+- A workday logged after a payment for the same date is **not** matched to that payment (PRODUCT.md §7). Its pending amount therefore includes money that may have been paid separately; both records stay visible.
+- The server checks each payment's split but does not recompute it.
+- Editing a saved record is not supported yet; delete and record again.
+
+## Data
+
+- Offline changes are queued on the device and sent in order. The server rejects invalid entries (for example a duplicate workday). The header then shows how many were not saved.
+- On Render's free plan the Postgres database is deleted after 30 days.
+- All records are **worker-reported**. They are not legally verified.

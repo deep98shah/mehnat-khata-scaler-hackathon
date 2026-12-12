@@ -1,7 +1,7 @@
 import type { Lang } from '../types';
 import type { Period, Summary } from '../data/ledger';
 
-export type AskField = 'employer' | 'dates' | 'rate' | 'paid' | 'paidAmount' | 'payDate' | 'amount' | 'forDates';
+export type AskField = 'employer' | 'dates' | 'rate' | 'paid' | 'paidAmount' | 'payDate' | 'amount' | 'forDates' | 'unloggedRate';
 
 // All spoken/displayed assistant sentences, per language. Money/date values arrive pre-formatted.
 export interface Messages {
@@ -15,6 +15,8 @@ export interface Messages {
   askPayDateWhen: string;
   askAmount: string;
   askForDates: string;
+  askForDatesAgain: string;
+  askUnloggedRate: (dates: string) => string;
   example: Record<AskField, string>;
   confirmApp: string;
   confirmIvr: string;
@@ -24,16 +26,19 @@ export interface Messages {
   unsupported: string;
   retry: string;
   needed: string;
-  unlinkedOffer: string;
   changeWhat: string;
   ivrDigits: { date: string; amount: string };
   back: string;
   work: (emp: string, dates: string, n: number, rate: string, earn: string) => string;
-  workPaid: (got: string | null, left: string | null, fromPay?: boolean) => string;
+  workPaid: (got: string | null, left: string | null) => string;
   pay: (emp: string, payDate: string, amt: string, forDates: string | null) => string;
   balanceAfter: (emp: string, pending: string | null, dates: string, extra: string | null) => string;
-  unloggedNote: (dates: string) => string;
-  noThanks: string;
+  payNewWork: (dates: string, rate: string) => string;
+  payUnlinked: (dates: string) => string;
+  alreadyLogged: (emp: string, dates: string) => string;
+  dupPayment: string;
+  checkAmount: (heard: string, alt: string | null) => string;
+  moreDays: (n: number) => string;
   receivedLbl: string;
   pendingLbl: string;
   press: (label: string, n: number) => string;
@@ -68,8 +73,10 @@ export const M: Record<Lang, Messages> = {
     askPayDateWhen: 'ये पैसे किस दिन मिले? कल या तारीख बताइए।',
     askAmount: 'कितने रुपये मिले?',
     askForDates: 'ये किस दिन के काम के पैसे हैं? तारीख बताइए।',
+    askForDatesAgain: "पैसे किस दिन के काम के हैं, यह बताना ज़रूरी है। जैसे: 'कल के', '12 और 13 तारीख के', या 'सब बाकी दिनों के'।",
+    askUnloggedRate: (d) => `${d} का काम अभी दर्ज नहीं है। उस काम की रोज़ की मज़दूरी कितनी थी? न पता हो तो 'पता नहीं' बोलिए।`,
     example: { employer: 'जैसे: रमेश', dates: 'जैसे: 12 तारीख, या कल', rate: 'जैसे: 800', paid: "बोलिए 'मिल गए' या 'बाकी हैं'",
-      paidAmount: 'जैसे: 500', payDate: "बोलिए 'हाँ' या तारीख", amount: 'जैसे: 1000 रुपये', forDates: 'जैसे: 12 और 13 तारीख' },
+      paidAmount: 'जैसे: 500', payDate: "बोलिए 'हाँ' या तारीख", amount: 'जैसे: 1000 रुपये', forDates: 'जैसे: 12 और 13 तारीख', unloggedRate: 'जैसे: 800' },
     confirmApp: "क्या यह सही है? 'हाँ' या 'नहीं' बोलिए।",
     confirmIvr: 'सही है तो 1 दबाएँ, बदलने के लिए 2 दबाएँ।',
     saved: 'हो गया! आपका हिसाब सेव हो गया।',
@@ -78,16 +85,19 @@ export const M: Record<Lang, Messages> = {
     unsupported: 'अभी सिर्फ़ रोज़ की दिहाड़ी वाला काम और मिले पैसे दर्ज होते हैं। बताइए: काम किया, या पैसे मिले।',
     retry: 'माफ़ कीजिए, समझ नहीं आया।',
     needed: 'इसके बिना यह दर्ज नहीं हो पाएगा। रद्द कर दूँ?',
-    unlinkedOffer: 'ठीक है। बिना तारीख के सेव करूँ? ये पैसे सबसे पुराने बाकी दिनों में गिने जाएँगे।',
     ivrDigits: { date: 'या तारीख का अंक दबाकर # दबाएँ।', amount: 'या रकम दबाकर # दबाएँ।' },
     changeWhat: "ठीक है, क्या बदलना है? जैसे 'तारीख कल की' या 'मज़दूरी 900'। या 'रद्द' बोलिए।",
     back: 'ठीक है, पिछला सवाल:',
     work: (e, d, n, r, x) => `${e} के यहाँ ${d} — ${dayWord.hi(n)} काम, ${r} रोज़ — कमाई ${x}।`,
-    workPaid: (g, l, f) => (f ? 'इन दिनों के पैसे पहले ही दर्ज हैं।' : g ? `मिले ${g}${l ? `, बाकी ${l}` : ''}।` : 'पैसे अभी बाकी हैं।'),
+    workPaid: (g, l) => (g ? `मिले ${g}${l ? `, बाकी ${l}` : ''}।` : 'पैसे अभी बाकी हैं।'),
     pay: (e, d, a, f) => `${d} ${e} से ${a} मिले${f ? ` — ${f} के काम के लिए` : ' — किसी तारीख से नहीं जुड़े'}।`,
     balanceAfter: (e, p, d, x) => [p ? `${e} से अब ${p} बाकी हैं${d ? ` (${d})` : ''}।` : `${e} से कुछ बाकी नहीं।`, x ? `${x} ज़्यादा मिले हैं।` : ''].join(' ').trim(),
-    unloggedNote: (d) => `${d} का काम दर्ज नहीं है — पैसे दर्ज कर लिए। काम भी जोड़ दूँ?`,
-    noThanks: 'ठीक है। और कुछ बताना हो तो बोलिए।',
+    payNewWork: (d, r) => `${d} का काम भी ${r} रोज़ पर जुड़ेगा।`,
+    payUnlinked: (d) => `${d} का काम दर्ज नहीं — उतने पैसे अलग से दर्ज रहेंगे।`,
+    alreadyLogged: (e, d) => `${e} के यहाँ ${d} का काम पहले से दर्ज है, दोबारा नहीं जोड़ा।`,
+    dupPayment: 'ये पैसे अभी-अभी दर्ज हो चुके हैं, दोबारा नहीं जोड़े।',
+    checkAmount: (h, a) => `मैंने ${h} सुना।${a ? ` ${h} या ${a}?` : " क्या यह सही है? 'हाँ' बोलिए या रकम दोबारा बताइए।"}`,
+    moreDays: (n) => ` और ${n} दिन`,
     receivedLbl: 'मिल गए',
     pendingLbl: 'बाकी हैं',
     press: (l, n) => `${l} के लिए ${n}`,
@@ -119,8 +129,10 @@ export const M: Record<Lang, Messages> = {
     askPayDateWhen: 'આ પૈસા કયા દિવસે મળ્યા? ગઈકાલે કે તારીખ કહો.',
     askAmount: 'કેટલા રૂપિયા મળ્યા?',
     askForDates: 'આ કયા દિવસના કામના પૈસા છે? તારીખ કહો.',
+    askForDatesAgain: "પૈસા કયા દિવસના કામના છે, એ કહેવું જરૂરી છે. જેમ કે: 'ગઈકાલના', '12 અને 13 તારીખના', કે 'બધા બાકી દિવસોના'.",
+    askUnloggedRate: (d) => `${d} નું કામ હજી નોંધાયું નથી. એ કામની રોજની મજૂરી કેટલી હતી? ખબર ન હોય તો 'ખબર નથી' બોલો.`,
     example: { employer: 'જેમ કે: રમેશ', dates: 'જેમ કે: 12 તારીખ, કે ગઈકાલે', rate: 'જેમ કે: 800', paid: "બોલો 'મળી ગયા' કે 'બાકી છે'",
-      paidAmount: 'જેમ કે: 500', payDate: "બોલો 'હા' કે તારીખ", amount: 'જેમ કે: 1000 રૂપિયા', forDates: 'જેમ કે: 12 અને 13 તારીખ' },
+      paidAmount: 'જેમ કે: 500', payDate: "બોલો 'હા' કે તારીખ", amount: 'જેમ કે: 1000 રૂપિયા', forDates: 'જેમ કે: 12 અને 13 તારીખ', unloggedRate: 'જેમ કે: 800' },
     confirmApp: "શું આ બરાબર છે? 'હા' કે 'ના' બોલો.",
     confirmIvr: 'બરાબર હોય તો 1 દબાવો, બદલવા માટે 2 દબાવો.',
     saved: 'થઈ ગયું! તમારો હિસાબ સેવ થઈ ગયો.',
@@ -129,16 +141,19 @@ export const M: Record<Lang, Messages> = {
     unsupported: 'હમણાં ફક્ત રોજની મજૂરીનું કામ અને મળેલા પૈસા નોંધાય છે. કહો: કામ કર્યું, કે પૈસા મળ્યા.',
     retry: 'માફ કરશો, સમજાયું નહીં.',
     needed: 'આ વગર નોંધ નહીં થાય. રદ કરું?',
-    unlinkedOffer: 'ઠીક છે. તારીખ વગર સેવ કરું? આ પૈસા સૌથી જૂના બાકી દિવસોમાં ગણાશે.',
     ivrDigits: { date: 'અથવા તારીખનો અંક દબાવી # દબાવો.', amount: 'અથવા રકમ દબાવી # દબાવો.' },
     changeWhat: "ઠીક છે, શું બદલવું છે? જેમ કે 'તારીખ ગઈકાલની' કે 'મજૂરી 900'. અથવા 'રદ' બોલો.",
     back: 'ઠીક છે, પાછલો સવાલ:',
     work: (e, d, n, r, x) => `${e} ને ત્યાં ${d} — ${dayWord.gu(n)} કામ, રોજના ${r} — કમાણી ${x}.`,
-    workPaid: (g, l, f) => (f ? 'આ દિવસોના પૈસા પહેલેથી નોંધાયેલા છે.' : g ? `મળ્યા ${g}${l ? `, બાકી ${l}` : ''}.` : 'પૈસા હજી બાકી છે.'),
+    workPaid: (g, l) => (g ? `મળ્યા ${g}${l ? `, બાકી ${l}` : ''}.` : 'પૈસા હજી બાકી છે.'),
     pay: (e, d, a, f) => `${d} ${e} પાસેથી ${a} મળ્યા${f ? ` — ${f} ના કામ માટે` : ' — કોઈ તારીખ સાથે જોડાયેલા નથી'}.`,
     balanceAfter: (e, p, d, x) => [p ? `${e} પાસેથી હવે ${p} બાકી છે${d ? ` (${d})` : ''}.` : `${e} પાસેથી કંઈ બાકી નથી.`, x ? `${x} વધારે મળ્યા છે.` : ''].join(' ').trim(),
-    unloggedNote: (d) => `${d} નું કામ નોંધાયેલું નથી — પૈસા નોંધી લીધા. કામ પણ ઉમેરું?`,
-    noThanks: 'ઠીક છે. બીજું કંઈ હોય તો બોલો.',
+    payNewWork: (d, r) => `${d} નું કામ પણ રોજના ${r} પર ઉમેરાશે.`,
+    payUnlinked: (d) => `${d} નું કામ નોંધાયું નથી — એટલા પૈસા અલગ નોંધાશે.`,
+    alreadyLogged: (e, d) => `${e} ને ત્યાં ${d} નું કામ પહેલેથી નોંધાયેલું છે, ફરી ઉમેર્યું નથી.`,
+    dupPayment: 'આ પૈસા હમણાં જ નોંધાઈ ગયા છે, ફરી ઉમેર્યા નથી.',
+    checkAmount: (h, a) => `મેં ${h} સાંભળ્યું.${a ? ` ${h} કે ${a}?` : " શું આ બરાબર છે? 'હા' બોલો અથવા રકમ ફરી કહો."}`,
+    moreDays: (n) => ` અને બીજા ${n} દિવસ`,
     receivedLbl: 'મળી ગયા',
     pendingLbl: 'બાકી છે',
     press: (l, n) => `${l} માટે ${n}`,
@@ -170,8 +185,10 @@ export const M: Record<Lang, Messages> = {
     askPayDateWhen: 'Which day did you get this money? Say yesterday or a date.',
     askAmount: 'How much money did you get?',
     askForDates: "Which day's work was this payment for? Say the date.",
+    askForDatesAgain: "I need to know which days' work this money is for. e.g. 'yesterday', '12th and 13th', or 'all pending days'.",
+    askUnloggedRate: (d) => `No work is logged for ${d} yet. What was the daily wage for that work? If you don't know, say 'don't know'.`,
     example: { employer: 'e.g. Ramesh', dates: 'e.g. the 12th, or yesterday', rate: 'e.g. 800', paid: "Say 'received' or 'pending'",
-      paidAmount: 'e.g. 500', payDate: "Say 'yes' or a date", amount: 'e.g. 1000 rupees', forDates: 'e.g. 12th and 13th' },
+      paidAmount: 'e.g. 500', payDate: "Say 'yes' or a date", amount: 'e.g. 1000 rupees', forDates: 'e.g. 12th and 13th', unloggedRate: 'e.g. 800' },
     confirmApp: 'Is this correct? Say yes or no.',
     confirmIvr: 'Press 1 to confirm, 2 to change.',
     saved: 'Done! Your record is saved.',
@@ -180,16 +197,19 @@ export const M: Record<Lang, Messages> = {
     unsupported: 'Right now only daily-wage work and money received can be recorded. Say: I worked, or I got paid.',
     retry: "Sorry, I didn't catch that.",
     needed: "This can't be recorded without it. Shall I cancel?",
-    unlinkedOffer: 'Okay. Save it without a date? It will count towards the oldest pending days.',
     ivrDigits: { date: 'Or key in the day number, then #.', amount: 'Or key in the amount, then #.' },
     changeWhat: "Okay, what should change? e.g. 'date yesterday' or 'wage 900'. Or say 'cancel'.",
     back: 'Okay, previous question:',
     work: (e, d, n, r, x) => `Work for ${e}, ${d} — ${dayWord.en(n)} at ${r} a day — earnings ${x}.`,
-    workPaid: (g, l, f) => (f ? 'Payment for these days is already recorded.' : g ? `Received ${g}${l ? `, pending ${l}` : ''}.` : 'Payment is pending.'),
+    workPaid: (g, l) => (g ? `Received ${g}${l ? `, pending ${l}` : ''}.` : 'Payment is pending.'),
     pay: (e, d, a, f) => `Received ${a} from ${e} ${d}${f ? ` — for work on ${f}` : ' — not linked to any date'}.`,
     balanceAfter: (e, p, d, x) => [p ? `${e} now owes you ${p}${d ? ` (${d})` : ''}.` : `Nothing is pending with ${e}.`, x ? `${x} extra received.` : ''].join(' ').trim(),
-    unloggedNote: (d) => `No work is logged for ${d} — the payment is saved. Shall I add the work day too?`,
-    noThanks: 'Okay. Tell me if there is anything else.',
+    payNewWork: (d, r) => `Work on ${d} will also be added at ${r} a day.`,
+    payUnlinked: (d) => `No work is logged for ${d} — that money will be kept separately.`,
+    alreadyLogged: (e, d) => `Work for ${e} on ${d} is already recorded, so it was not added again.`,
+    dupPayment: 'This payment was just saved, so it was not added again.',
+    checkAmount: (h, a) => `I heard ${h}.${a ? ` ${h} or ${a}?` : " Is that right? Say 'yes' or say the amount again."}`,
+    moreDays: (n) => ` and ${n} more day(s)`,
     receivedLbl: 'Received',
     pendingLbl: 'Pending',
     press: (l, n) => `${n} for ${l}`,

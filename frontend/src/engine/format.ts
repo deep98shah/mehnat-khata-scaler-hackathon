@@ -13,8 +13,23 @@ export function dateLabel(isoDate: string, lang: Lang, today = new Date()): stri
   const diff = Math.round((t.getTime() - dt.getTime()) / 86400000);
   if (diff === 0) return ({ hi: 'आज', gu: 'આજે', en: 'today' } as L10n)[lang];
   if (diff === 1) return ({ hi: 'कल', gu: 'ગઈકાલે', en: 'yesterday' } as L10n)[lang];
-  return dt.toLocaleDateString(LOCALE[lang], { day: 'numeric', month: 'short' });
+  return dt.toLocaleDateString(LOCALE[lang], { day: 'numeric', month: lang === 'en' ? 'short' : 'long' });
 }
+
+// Parts for the register's date column: "6" over "दिसंबर", or a word for today/yesterday.
+export function dateParts(isoDate: string, lang: Lang, today = new Date()): { word?: string; day: number; month: string } {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  const t = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const diff = Math.round((t.getTime() - dt.getTime()) / 86400000);
+  const word = diff === 0 ? ({ hi: 'आज', gu: 'આજે', en: 'Today' } as L10n)[lang] : diff === 1 ? ({ hi: 'कल', gu: 'ગઈકાલે', en: 'Yest.' } as L10n)[lang] : undefined;
+  return { word, day: d, month: dt.toLocaleDateString(LOCALE[lang], { month: lang === 'en' ? 'short' : 'long' }) };
+}
+
+export const monthTitle = (isoDate: string, lang: Lang) => {
+  const [y, m] = isoDate.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString(LOCALE[lang], { month: 'long', year: 'numeric' });
+};
 
 const AND: L10n = { hi: 'और', gu: 'અને', en: 'and' };
 

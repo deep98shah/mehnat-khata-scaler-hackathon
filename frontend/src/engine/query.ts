@@ -78,8 +78,10 @@ export function answerQuery(p: Parsed, ctx: QueryContext): string {
         last.forDates?.length ? datesLabel(last.forDates, lang, today) : null);
     }
     case 'balance': {
-      const shown = sum.pendingDates.slice(-6);
-      let text = m.qBalance(emp ? m.from(name) : '', sum, money, datesLabel(shown, lang, today));
+      // Oldest pending days first: those are the ones most at risk of being forgotten.
+      const shown = sum.pendingDates.slice(0, 6);
+      const more = sum.pendingDates.length > shown.length ? m.moreDays(sum.pendingDates.length - shown.length) : '';
+      let text = m.qBalance(emp ? m.from(name) : '', sum, money, datesLabel(shown, lang, today) + more);
       if (!emp) {
         const top = byEmployer(recs, ctx.employers).filter((x) => x.summary.pending > 0).slice(0, 3)
           .map((x) => `${empName(x.employer, lang)} ${money(x.summary.pending)}`);

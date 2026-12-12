@@ -67,8 +67,7 @@ export function HindiModelSetup({ lang }: { lang: Lang }) {
   const mb = (bytes: number) => (bytes / 1_000_000).toFixed(1);
 
   return (
-    <div className="modal-backdrop" role="presentation">
-      <section className="modal speech-model-modal" role="dialog" aria-modal="true" aria-labelledby="speech-model-title">
+    <section className="card speech-card" aria-labelledby="speech-model-title" data-testid="speech-model-card">
         <h2 id="speech-model-title">{tr('speechModelTitle', lang)}</h2>
         {(state.kind === 'prompt' || state.kind === 'error') && <p>{tr('speechModelDescription', lang)}</p>}
         {state.kind === 'loading' && (
@@ -103,7 +102,6 @@ export function HindiModelSetup({ lang }: { lang: Lang }) {
             <button className="btn btn-no" onClick={defer}>{tr('speechModelLater', lang)}</button>
           )}
         </div>
-      </section>
-    </div>
+    </section>
   );
 }
