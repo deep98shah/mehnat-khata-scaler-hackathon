@@ -71,6 +71,16 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 .empty { color: var(--ink-2); text-align: center; padding: 20px 8px; margin: 0; }
 .disclaimer { font-size: 0.82rem; color: var(--muted); margin: 0; text-align: center; }
 
+/* Worker row at the top of Home */
+.worker-strip { width: 100%; display: flex; align-items: center; gap: 12px; border: 0; border-bottom: 1px solid var(--rule); background: none;
+  text-align: left; padding: 2px 0 14px; margin-bottom: -6px; }
+.ws-avatar { width: 48px; height: 48px; border-radius: 50%; background: var(--brand-tint); color: var(--brand); display: grid; place-items: center;
+  font-weight: 700; font-size: 1.05rem; flex: none; }
+.ws-text { min-width: 0; flex: 1; display: flex; flex-direction: column; line-height: 1.25; }
+.ws-name { font-weight: 700; font-size: 1.2rem; }
+.ws-meta { font-size: 0.92rem; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-chev { color: var(--muted); flex: none; }
+
 /* Ledger sum: कमाई − मिले = बाकी */
 .ledger { padding: 4px 2px 0; }
 .ledger-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; }

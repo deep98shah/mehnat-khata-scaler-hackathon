@@ -35,7 +35,7 @@
 ## Understanding
 
 - Rule-based, not an AI model. It understands common Hindi, Gujarati, English and Hinglish phrasing, but not every dialect or long story.
-- Dates: आज / कल / परसों, "N दिन पहले", "12 तारीख", "12 और 13 तारीख", "10 से 13 तारीख", "सब बाकी दिनों के". "12 तारीख" means the most recent 12th that is not in the future. Weekday names are not supported.
+- Dates: आज / कल / परसों, "N दिन पहले", "12 तारीख", "12 और 13 तारीख", "10 से 13 तारीख", "11 दिसंबर", "दिसंबर की 11 तारीख", "28 नवंबर से 2 दिसंबर", "11/12", "11/12/2025", "15 जनवरी 2025", "सोमवार" / "पिछले सोमवार", "सब बाकी दिनों के" (with the same forms in Gujarati and English). A date with no year means the most recent one that is not in the future; the year is shown when it isn't the current year. Dates in the future and days a month doesn't have ("31 फरवरी") are asked again. A range covers at most 15 days. Loose periods such as "पिछले हफ्ते" or "पूरा महीना" are not understood; the app asks for exact dates.
 - "दो दिन काम किया" without dates means the last two days ending today. This is always read back before saving.
 - Only daily wages. Half-days, overtime, hourly, shift, piece-rate, advances and deductions are planned for later; the assistant says so.
 

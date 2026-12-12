@@ -5,6 +5,7 @@ import { empName } from '../engine/format';
 import { EXAMPLES, tr } from '../i18n';
 import { RecordItem } from '../components/RecordItem';
 import { Totals } from '../components/Totals';
+import { WorkerStrip } from '../components/WorkerStrip';
 import { HindiModelSetup } from '../components/HindiModelSetup';
 import { VoiceTip } from '../components/VoiceTip';
 
@@ -15,6 +16,7 @@ export default function Home({ onMic, onExample, onViewAll }: { onMic: () => voi
   const notes = annotate(records);
   return (
     <main className="page">
+      <WorkerStrip />
       <Totals />
       <section className="mic-zone">
         <button className="mic-btn" onClick={onMic} data-testid="voice-record-mic-button" aria-label={tr('micLabel', lang)}>

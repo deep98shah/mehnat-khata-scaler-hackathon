@@ -130,6 +130,15 @@ export interface Normalized {
   isQuestion: boolean;
 }
 
+const EN_MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+function dmy(all: string, pre: string, d: string, mo: string, y?: string): string {
+  const day = Number(d);
+  const month = Number(mo);
+  if (day < 1 || day > 31 || month < 1 || month > 12) return all;
+  const year = y ? (y.length === 2 ? `20${y}` : y) : '';
+  return `${pre} ${day} ${EN_MONTHS[month - 1]} ${year} `;
+}
+
 export function normalize(input: string): Normalized {
   let s = input.normalize('NFD').replace(/[०-९૦-૯]/g, (d) => DIGIT_MAP[d]);
   const isQuestion = /\?/.test(s);
@@ -138,6 +147,9 @@ export function normalize(input: string): Normalized {
     .replace(/[\u200c\u200d]/g, '')
     .replace(/ँ/g, 'ं')
     .replace(/\u093c/g, '')
+    // "11/12", "11/12/2025", "11-12-2025", "11.12.25": day and month, written as "11 december 2025".
+    .replace(/(^|[^\d.\/-])(\d{1,2})([\/.-])(\d{1,2})\3(\d{4}|\d{2})(?![\d.\/-])/g, (all, pre, d, _s, mo, y) => dmy(all, pre, d, mo, y))
+    .replace(/(^|[^\d.\/-])(\d{1,2})\/(\d{1,2})(?![\d.\/-])/g, (all, pre, d, mo) => dmy(all, pre, d, mo))
     .replace(/(\d),(?=\d)/g, '$1')
     .replace(/(\d)\.(\d)/g, '$1_$2')
     .replace(/(\d)\s*\/-/g, '$1 ₹')

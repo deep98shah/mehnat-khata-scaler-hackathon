@@ -13,7 +13,11 @@ export function dateLabel(isoDate: string, lang: Lang, today = new Date()): stri
   const diff = Math.round((t.getTime() - dt.getTime()) / 86400000);
   if (diff === 0) return ({ hi: 'आज', gu: 'આજે', en: 'today' } as L10n)[lang];
   if (diff === 1) return ({ hi: 'कल', gu: 'ગઈકાલે', en: 'yesterday' } as L10n)[lang];
-  return dt.toLocaleDateString(LOCALE[lang], { day: 'numeric', month: lang === 'en' ? 'short' : 'long' });
+  return dt.toLocaleDateString(LOCALE[lang], {
+    day: 'numeric',
+    month: lang === 'en' ? 'short' : 'long',
+    ...(y !== t.getFullYear() ? { year: 'numeric' } : {}),
+  });
 }
 
 // Parts for the register's date column: "6" over "दिसंबर", or a word for today/yesterday.

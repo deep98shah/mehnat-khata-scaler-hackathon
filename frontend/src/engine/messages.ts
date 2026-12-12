@@ -25,6 +25,7 @@ export interface Messages {
   notUnderstood: string;
   unsupported: string;
   retry: string;
+  badDate: string;
   needed: string;
   changeWhat: string;
   ivrDigits: { date: string; amount: string };
@@ -84,6 +85,7 @@ export const M: Record<Lang, Messages> = {
     notUnderstood: "समझ नहीं आया। बताइए: 'काम किया', या 'पैसे मिले' — या अपना हिसाब पूछिए।",
     unsupported: 'अभी सिर्फ़ रोज़ की दिहाड़ी वाला काम और मिले पैसे दर्ज होते हैं। बताइए: काम किया, या पैसे मिले।',
     retry: 'माफ़ कीजिए, समझ नहीं आया।',
+    badDate: 'यह तारीख सही नहीं है। आज की या पहले की कोई तारीख बोलिए, जैसे 11 दिसंबर।',
     needed: 'इसके बिना यह दर्ज नहीं हो पाएगा। रद्द कर दूँ?',
     ivrDigits: { date: 'या तारीख का अंक दबाकर # दबाएँ।', amount: 'या रकम दबाकर # दबाएँ।' },
     changeWhat: "ठीक है, क्या बदलना है? जैसे 'तारीख कल की' या 'मज़दूरी 900'। या 'रद्द' बोलिए।",
@@ -140,6 +142,7 @@ export const M: Record<Lang, Messages> = {
     notUnderstood: "સમજાયું નહીં. કહો: 'કામ કર્યું', કે 'પૈસા મળ્યા' — અથવા તમારો હિસાબ પૂછો.",
     unsupported: 'હમણાં ફક્ત રોજની મજૂરીનું કામ અને મળેલા પૈસા નોંધાય છે. કહો: કામ કર્યું, કે પૈસા મળ્યા.',
     retry: 'માફ કરશો, સમજાયું નહીં.',
+    badDate: 'આ તારીખ બરાબર નથી. આજની કે પહેલાંની કોઈ તારીખ બોલો, જેમ કે 11 ડિસેમ્બર.',
     needed: 'આ વગર નોંધ નહીં થાય. રદ કરું?',
     ivrDigits: { date: 'અથવા તારીખનો અંક દબાવી # દબાવો.', amount: 'અથવા રકમ દબાવી # દબાવો.' },
     changeWhat: "ઠીક છે, શું બદલવું છે? જેમ કે 'તારીખ ગઈકાલની' કે 'મજૂરી 900'. અથવા 'રદ' બોલો.",
@@ -196,6 +199,7 @@ export const M: Record<Lang, Messages> = {
     notUnderstood: "I didn't understand. Say 'I worked', or 'I got paid' — or ask about your account.",
     unsupported: 'Right now only daily-wage work and money received can be recorded. Say: I worked, or I got paid.',
     retry: "Sorry, I didn't catch that.",
+    badDate: "That date doesn't look right. Say today or an earlier date, like 11 December.",
     needed: "This can't be recorded without it. Shall I cancel?",
     ivrDigits: { date: 'Or key in the day number, then #.', amount: 'Or key in the amount, then #.' },
     changeWhat: "Okay, what should change? e.g. 'date yesterday' or 'wage 900'. Or say 'cancel'.",

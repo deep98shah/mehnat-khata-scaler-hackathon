@@ -20,10 +20,10 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
           <button className="icon-btn" onClick={onClose} aria-label={tr('close', lang)}><X size={22} /></button>
         </div>
         <div className="sheet-body">
-          <div className="acct-who" data-testid="worker-card">
+          <div className="acct-who" data-testid="account-profile">
             <div className="acct-avatar" aria-hidden>{initialsOf(worker.name.en || worker.phone)}</div>
             <div>
-              <div className="acct-name" data-testid="worker-name">{worker.name[lang]}</div>
+              <div className="acct-name">{worker.name[lang]}</div>
               {occupation && <div className="acct-meta">{occupation}</div>}
               <div className="acct-meta" data-testid="worker-phone">{worker.phone}{isDemo ? `, ${tr('demoAccount', lang)}` : ''}</div>
             </div>

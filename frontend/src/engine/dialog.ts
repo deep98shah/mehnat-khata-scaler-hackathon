@@ -660,6 +660,11 @@ export function handleTurn(session: Session, raw: string, ctx: TurnContext): Tur
   const aw = session.awaiting;
   const input = aw?.field && isAmountField(aw.field) && !aw.confirm ? amountContext(raw) : raw;
   const p = parseUtterance(input, ctx.employers, ctx.lang, c.today);
+  // "31 फरवरी" or a day still to come: say so and ask again, keeping what was said before.
+  if (p.badDate) {
+    if (session.draft && session.awaiting) return reprompt(session, c, M[c.lang].badDate);
+    return { session: {}, type: 'unknown', text: M[c.lang].badDate };
+  }
   if (session.draft && session.awaiting) return midFlow(session, input, p, c);
   return fresh(input, p, c);
 }

@@ -3,6 +3,7 @@ import { buildSeed } from '../data/seed';
 import { summarize } from '../data/ledger';
 import { handleTurn, PENDING_VALUE, RECEIVED_VALUE, type Session, type TurnContext, type TurnResult } from './dialog';
 import { iso, addDays, parseUtterance } from './parser';
+import { dateLabel } from './format';
 import type { Employer, KhataRecord, Lang } from '../types';
 
 const TODAY = new Date(2026, 10, 20);
@@ -241,6 +242,14 @@ describe('speech recognition mistakes (from the Shruti/Vosk benchmark)', () => {
     expect(talk(['आज रमेश के यहाँ काम किया', '800', 'बाकी', 'यहाँ']).out[3].type).toBe('saved');
   });
 
+  it('"X तारीख के काम के" names the work being paid for; it is not new work', () => {
+    const ramesh = seed.employers.find((e) => e.workerId === 'w-raju' && e.name.startsWith('रमेश'))!;
+    const [a, b] = raju.filter((r) => r.kind === 'work' && r.employerId === ramesh.id).map((r) => r.date).sort().slice(-2);
+    const r = talk([`रमेश ने आज 1600 रुपये दिए, ${Number(a.slice(8))} और ${Number(b.slice(8))} तारीख के काम के`]).out[0];
+    expect(r.type).toBe('confirm');
+    expect(r.summary?.map((c) => c.kind)).toEqual(['payment']);
+  });
+
   it('real-voice transcripts from Shruti', () => {
     const r = talk(['गुप्ता ने पंद्रह सौ रुपये दिए दस और ग्यारह तारीखें']).out[0];
     expect(r.text).not.toContain('किस दिन');
@@ -332,5 +341,62 @@ describe('queries', () => {
     expect(talk(['How much does Ramesh owe me?'], 'en').out[0].text).toContain('₹1,900');
     expect(talk(['इस हफ्ते कितने घंटे काम किया?']).out[0].text).toContain('घंटे दर्ज नहीं');
     expect(talk(['इस महीने मैंने कितने दिन काम किया?']).out[0].type).toBe('answer');
+  });
+});
+
+describe('dates with months, years and weekdays', () => {
+  const dates = (s: string, lang: Lang = 'hi') => parseUtterance(s, [], lang, TODAY).dateGroups.flatMap((g) => g.dates);
+  const cases: [string, Lang, string[]][] = [
+    ['11 नवंबर को काम किया', 'hi', ['2026-11-11']],
+    ['ग्यारह नवम्बर को काम किया', 'hi', ['2026-11-11']],
+    ['11 दिसंबर को काम किया', 'hi', ['2025-12-11']],
+    ['दिसंबर की 11 तारीख को काम किया', 'hi', ['2025-12-11']],
+    ['15 जनवरी को काम किया', 'hi', ['2026-01-15']],
+    ['15 जनवरी 2025 को काम किया', 'hi', ['2025-01-15']],
+    ['28 अक्टूबर से 2 नवंबर तक काम किया', 'hi', ['2026-10-28', '2026-10-29', '2026-10-30', '2026-10-31', '2026-11-01', '2026-11-02']],
+    ['28 से 2 नवंबर तक काम किया', 'hi', ['2026-10-28', '2026-10-29', '2026-10-30', '2026-10-31', '2026-11-01', '2026-11-02']],
+    ['3 और 5 नवंबर को काम किया', 'hi', ['2026-11-03', '2026-11-05']],
+    ['11/11 को काम किया', 'hi', ['2026-11-11']],
+    ['5/11/2025 को काम किया', 'hi', ['2025-11-05']],
+    ['5-11-2025 को काम किया', 'hi', ['2025-11-05']],
+    ['सोमवार को काम किया', 'hi', ['2026-11-16']],
+    ['पिछले सोमवार को काम किया', 'hi', ['2026-11-16']],
+    ['शुक्रवार को काम किया', 'hi', ['2026-11-13']],
+    ['worked on December 11', 'en', ['2025-12-11']],
+    ['worked on the 11th of November', 'en', ['2026-11-11']],
+    ['worked last monday', 'en', ['2026-11-16']],
+    ['11 નવેમ્બરે કામ કર્યું', 'gu', ['2026-11-11']],
+    ['નવેમ્બરની 11 તારીખે કામ કર્યું', 'gu', ['2026-11-11']],
+    ['ગયા સોમવારે કામ કર્યું', 'gu', ['2026-11-16']],
+  ];
+  for (const [s, lang, want] of cases) it(s, () => expect(dates(s, lang)).toEqual(want));
+
+  it('a month name is never taken as the employer', () => {
+    const p = parseUtterance('11 नवंबर को रमेश के यहाँ काम किया', [], 'hi', TODAY);
+    expect(p.work?.employer?.name).toBe('रमेश');
+    expect(p.dateGroups[0].dates).toEqual(['2026-11-11']);
+  });
+  it('money after a month is not a year', () => {
+    const p = parseUtterance('रमेश ने 11 नवंबर 2025 रुपये दिए', [], 'hi', TODAY);
+    expect(p.dateGroups[0].dates).toEqual(['2026-11-11']);
+    expect(p.numbers).toContain(2025);
+    expect(parseUtterance('15 जनवरी 2025 को काम किया', [], 'hi', TODAY).numbers).not.toContain(2025);
+  });
+  it('a day that does not exist, or is still to come, is asked again', () => {
+    expect(parseUtterance('31 फरवरी को काम किया', [], 'hi', TODAY).badDate).toBe(true);
+    expect(parseUtterance('15 जनवरी 2027 को काम किया', [], 'hi', TODAY).badDate).toBe(true);
+    const { out } = talk(['31 फरवरी को रमेश के यहाँ काम किया']);
+    expect(out[0].text).toContain('तारीख सही नहीं');
+  });
+  it('labels show the year only when it is not this year', () => {
+    expect(dateLabel('2025-12-11', 'hi', TODAY)).toBe('11 दिसंबर 2025');
+    expect(dateLabel('2026-11-11', 'hi', TODAY)).toBe('11 नवंबर');
+  });
+  it('a wrong date mid-conversation keeps what was said', () => {
+    const { out } = talk(['रमेश के यहाँ 800 रुपये रोज़ पर काम किया', '31 फरवरी', '12 नवंबर']);
+    expect(out[1].text).toContain('तारीख सही नहीं');
+    expect(out[1].session.awaiting?.field).toBe('dates');
+    expect(out[2].session.awaiting?.field).toBe('paid');
+    expect(JSON.stringify(out[2].session.draft)).toContain('2026-11-12');
   });
 });
