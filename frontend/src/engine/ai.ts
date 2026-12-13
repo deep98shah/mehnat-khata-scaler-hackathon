@@ -8,7 +8,7 @@ import { normAlias } from './normalize';
 
 export type AiIntent = 'work' | 'payment' | 'question' | 'unsupported' | 'other';
 export type AiQuestion = 'balance' | 'earnings' | 'received' | 'days' | 'last_payment' | 'summary';
-export type AiPeriod = 'all' | 'today' | 'week' | 'month' | 'last_month';
+export type AiPeriod = 'all' | 'today' | 'week' | 'last_week' | 'month' | 'last_month' | 'year' | 'last_year';
 
 export interface AiResult {
   intent: AiIntent;
@@ -26,6 +26,8 @@ export interface AiResult {
   payment_date: string | null;
   question: AiQuestion | null;
   period: AiPeriod | null;
+  /** A question about one named month: YYYY-MM. */
+  month?: string | null;
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -75,7 +77,8 @@ const QUESTIONS: Record<AiQuestion, string> = {
   last_payment: 'पिछली बार पैसे कब मिले?',
   summary: 'मेरा हिसाब बताओ?',
 };
-const PERIOD: Record<AiPeriod, string> = { all: '', today: 'आज', week: 'इस हफ्ते', month: 'इस महीने', last_month: 'पिछले महीने' };
+const PERIOD: Record<AiPeriod, string> = { all: '', today: 'आज', week: 'इस हफ्ते', last_week: 'पिछले हफ्ते', month: 'इस महीने', last_month: 'पिछले महीने', year: 'इस साल', last_year: 'पिछले साल' };
+const HI_MONTHS = ['जनवरी', 'फरवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'];
 
 /** The sentence the offline parser should read for this AI result, or undefined to use the worker's own words. */
 export function canonicalSentence(ai: AiResult, employers: Employer[]): string | undefined {
@@ -84,7 +87,9 @@ export function canonicalSentence(ai: AiResult, employers: Employer[]): string |
   if (ai.intent === 'unsupported') return 'घंटे के हिसाब से 100 रुपये पर काम किया';
   if (ai.intent === 'question' && ai.question) {
     const scope = emp ? (ai.question === 'balance' ? `${emp} से` : `${emp} के यहाँ`) : '';
-    const period = ai.question === 'balance' || ai.question === 'last_payment' ? '' : PERIOD[ai.period ?? 'all'];
+    const month = ai.month && /^\d{4}-\d{2}$/.test(ai.month) ? `${HI_MONTHS[Number(ai.month.slice(5)) - 1]} ${ai.month.slice(0, 4)} में` : '';
+    const days = dates ? (dates.endsWith('तक') ? dates : `${dates} को`) : '';
+    const period = ai.question === 'balance' || ai.question === 'last_payment' ? '' : days || month || PERIOD[ai.period ?? 'all'];
     return [period, scope, QUESTIONS[ai.question]].filter(Boolean).join(' ');
   }
   if (ai.intent === 'work') {

@@ -1,5 +1,5 @@
 import type { Lang } from '../types';
-import type { Period, Summary } from '../data/ledger';
+import type { NamedPeriod, Summary } from '../data/ledger';
 
 export type AskField = 'employer' | 'dates' | 'rate' | 'paid' | 'paidAmount' | 'payDate' | 'amount' | 'forDates' | 'unloggedRate';
 
@@ -44,7 +44,7 @@ export interface Messages {
   pendingLbl: string;
   press: (label: string, n: number) => string;
   newEmp: string;
-  period: Record<Period, string>;
+  period: Record<NamedPeriod, string>;
   at: (emp: string) => string;
   from: (emp: string) => string;
   qDays: (p: string, s: Summary) => string;
@@ -58,6 +58,8 @@ export interface Messages {
   qSummary: (p: string, s: Summary, m: (n: number) => string) => string;
   unknownEmp: (n: string) => string;
   noRecords: (p: string) => string;
+  noWork: (p: string) => string;
+  noPay: (p: string) => string;
 }
 
 const dayWord = { hi: (n: number) => `${n} दिन`, gu: (n: number) => `${n} દિવસ`, en: (n: number) => `${n} day${n === 1 ? '' : 's'}` };
@@ -119,6 +121,8 @@ export const M: Record<Lang, Messages> = {
     qSummary: (p, s, m) => `${p}: ${s.days} दिन काम, कमाई ${m(s.earned)}, मिले ${m(s.received)}, बाकी ${m(s.pending)}${s.extra ? `, ज़्यादा मिले ${m(s.extra)}` : ''}।`,
     unknownEmp: (n) => `"${n}" नाम का कोई मालिक आपके खाते में दर्ज नहीं है।`,
     noRecords: (p) => `${p} इसका कोई रिकॉर्ड दर्ज नहीं है।`,
+    noWork: (p) => `${p} कोई काम दर्ज नहीं है।`,
+    noPay: (p) => `${p} पैसे मिलने का कोई रिकॉर्ड नहीं है।`,
   },
   gu: {
     askEmployerWork: 'કોને ત્યાં કામ કર્યું? માલિક કે કોન્ટ્રાક્ટરનું નામ કહો.',
@@ -176,6 +180,8 @@ export const M: Record<Lang, Messages> = {
     qSummary: (p, s, m) => `${p}: ${s.days} દિવસ કામ, કમાણી ${m(s.earned)}, મળ્યા ${m(s.received)}, બાકી ${m(s.pending)}${s.extra ? `, વધારે મળ્યા ${m(s.extra)}` : ''}.`,
     unknownEmp: (n) => `"${n}" નામના કોઈ માલિક તમારા ખાતામાં નોંધાયેલા નથી.`,
     noRecords: (p) => `${p} આનો કોઈ રેકોર્ડ નોંધાયેલો નથી.`,
+    noWork: (p) => `${p} કોઈ કામ નોંધાયેલું નથી.`,
+    noPay: (p) => `${p} કોઈ પૈસા મળ્યાની નોંધ નથી.`,
   },
   en: {
     askEmployerWork: "Who did you work for? Tell me the employer or contractor's name.",
@@ -233,5 +239,7 @@ export const M: Record<Lang, Messages> = {
     qSummary: (p, s, m) => `${p}: ${s.days} days worked, earned ${m(s.earned)}, received ${m(s.received)}, pending ${m(s.pending)}${s.extra ? `, extra received ${m(s.extra)}` : ''}.`,
     unknownEmp: (n) => `No employer named "${n}" is recorded in your khata.`,
     noRecords: (p) => `${p} there is no matching record.`,
+    noWork: (p) => `${p} no work is recorded.`,
+    noPay: (p) => `${p} no money received is recorded.`,
   },
 };

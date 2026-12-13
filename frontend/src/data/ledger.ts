@@ -19,7 +19,9 @@ export interface Summary {
   unloggedDates: string[];
 }
 
-export type Period = 'all' | 'month' | 'week' | 'today' | 'lastMonth';
+export type NamedPeriod = 'all' | 'month' | 'week' | 'today' | 'lastMonth';
+/** A named period, an inclusive ISO date range, or exact days ("12 और 14 तारीख"). */
+export type Period = NamedPeriod | { from: string; to: string } | { dates: string[] };
 
 // Amounts are whole rupees (integers), so plain integer arithmetic is exact.
 export const isMoney = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n > 0;
@@ -105,6 +107,7 @@ const parse = (d: string) => {
 
 export function inPeriod(date: string, p: Period, today = new Date()): boolean {
   if (p === 'all') return true;
+  if (typeof p === 'object') return 'dates' in p ? p.dates.includes(date) : date >= p.from && date <= p.to;
   const d = parse(date);
   const t = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   if (p === 'today') return d.getTime() === t.getTime();
@@ -113,7 +116,8 @@ export function inPeriod(date: string, p: Period, today = new Date()): boolean {
     const lm = new Date(t.getFullYear(), t.getMonth() - 1, 1);
     return d.getFullYear() === lm.getFullYear() && d.getMonth() === lm.getMonth();
   }
-  const weekStart = new Date(t.getFullYear(), t.getMonth(), t.getDate() - 6);
+  // This week: Monday to today.
+  const weekStart = new Date(t.getFullYear(), t.getMonth(), t.getDate() - ((t.getDay() + 6) % 7));
   return d >= weekStart && d <= t;
 }
 
