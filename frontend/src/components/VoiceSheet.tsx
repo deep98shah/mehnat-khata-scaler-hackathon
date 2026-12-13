@@ -58,7 +58,6 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
   const { lang } = useStore();
   const conv = useConversation('app');
   const [listening, setListening] = useState(false);
-  const [interim, setInterim] = useState('');
   const [notice, setNotice] = useState('');
   const [text, setText] = useState('');
   const active = useRef<Listening | null>(null);
@@ -76,19 +75,16 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
   const startListening = useCallback((retryText?: string, short = !!retryText) => {
     stopSpeaking();
     setNotice('');
-    setInterim('');
     setListening(true);
-    const l = listen(lang, setInterim, { short });
+    const l = listen(lang, () => {}, { short });
     active.current = l;
     l.promise
       .then((t) => {
         setListening(false);
-        setInterim('');
         runRef.current(t, true);
       })
       .catch((e) => {
         setListening(false);
-        setInterim('');
         if (!openRef.current) return;
         const code = e instanceof Error ? e.message : '';
         if (retryText && (code === 'no-speech' || code === 'aborted')) {
@@ -130,7 +126,7 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [conv.messages, interim]);
+  }, [conv.messages, listening]);
 
   if (!start) return null;
   const close = () => {
@@ -166,7 +162,7 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
           )}
           {listening && (
             <div className="bubble-wrap user">
-              <div className="bubble bubble-user interim" data-testid="voice-interim-transcript">{interim || tr('listening', lang)}</div>
+              <div className="bubble bubble-user interim" data-testid="voice-listening">{tr('listening', lang)}</div>
             </div>
           )}
           <div ref={endRef} />

@@ -10,7 +10,7 @@ import { groqProvider } from '../understand/groq.js';
 import { cleanResult, userPrompt } from '../understand/schema.js';
 import { getUnderstandProvider, rateLimiter } from '../understand/index.js';
 
-const reply = { intent: 'work', employer: 'रमेश', work_dates: ['2026-12-11'], all_pending: false, daily_wage: 800, paid_status: 'pending', amount: null, payment_date: null, question: null, period: null };
+const reply = { intent: 'work', employer: 'रमेश', work_dates: ['2026-12-11'], all_pending: false, daily_wage: 800, paid_status: 'pending', amount: null, payment_date: null, question: null, period: null, month: null };
 
 describe('groq provider', () => {
   it('sends the schema and returns cleaned fields', async () => {

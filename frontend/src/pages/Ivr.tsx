@@ -21,7 +21,6 @@ export default function Ivr() {
   const [phase, setPhase] = useState<Phase>('idle');
   const [buffer, setBuffer] = useState('');
   const [listening, setListening] = useState(false);
-  const [interim, setInterim] = useState('');
   const [notice, setNotice] = useState('');
   const [typed, setTyped] = useState('');
   const phaseRef = useRef<Phase>('idle');
@@ -49,14 +48,13 @@ export default function Ivr() {
     stopSpeaking();
     setNotice('');
     setListening(true);
-    const l = listen(lang, setInterim, { short });
+    const l = listen(lang, () => {}, { short });
     active.current = l;
     l.promise
       .then((t) => submitRef.current(t))
       .catch((e) => phaseRef.current === 'incall' && setNotice(micError(e, lang)))
       .finally(() => {
         setListening(false);
-        setInterim('');
       });
   };
 
@@ -139,7 +137,7 @@ export default function Ivr() {
             <div className="lcd-body lcd-call" data-testid="ivr-call-screen">
               <span className="lcd-small">● {tr('appName', lang)}</span>
               <p className="lcd-text" data-testid="ivr-current-prompt">{lastBot?.text}</p>
-              {listening && <span className="lcd-small" data-testid="ivr-listening">● {interim || tr('listening', lang)}</span>}
+              {listening && <span className="lcd-small" data-testid="ivr-listening">● {tr('listening', lang)}</span>}
               {buffer && <span className="lcd-buffer" data-testid="ivr-digit-buffer">{buffer}_</span>}
             </div>
           )}

@@ -76,6 +76,14 @@ describe('AI result → sentence the offline parser reads', () => {
     expect(run({ intent: 'question', question: 'last_payment' }).r.type).toBe('answer');
     expect(run({ intent: 'question', question: 'days', employer: 'शर्मा जी', period: 'week' }).r.type).toBe('answer');
   });
+  it('questions about days, a month, a year or last week use that period', () => {
+    expect(run({ intent: 'question', question: 'earnings', work_dates: [day(8)] }).r.text).toContain('₹700');
+    expect(run({ intent: 'question', question: 'earnings', work_dates: [day(10), day(9), day(8), day(7), day(6), day(5)] }).r.text).toContain('₹2,150');
+    expect(run({ intent: 'question', question: 'earnings', month: '2026-10' }).r.text).toContain('₹800');
+    expect(run({ intent: 'question', question: 'earnings', period: 'last_week' }).r.text).toContain('₹2,950');
+    expect(run({ intent: 'question', question: 'earnings', period: 'year' }).r.text).toContain('₹7,700');
+    expect(run({ intent: 'question', question: 'received', work_dates: [day(1)] }).r.text).toContain('₹750');
+  });
   it('hourly or piece work is not supported', () => {
     expect(run({ intent: 'unsupported' }).r.text).toContain('दिहाड़ी');
   });

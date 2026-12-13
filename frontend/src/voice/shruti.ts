@@ -13,10 +13,6 @@ const SPEECH_RMS_THRESHOLD = 0.008;
 const SPEECH_OVER_NOISE = 2.5;
 // The noise level drops at once to a quieter reading and rises only slowly, so speech doesn't count as noise.
 const NOISE_RISE_SECONDS = 4;
-// Live text: while the worker talks, the audio so far is re-read this often and shown as provisional text.
-// Only the final pass after the silence is used. Skipped while a pass is running, and after 20 s of audio.
-const LIVE_EVERY_MS = 700;
-const LIVE_MAX_SECONDS = 20;
 let sharedAudioContext: AudioContext | null = null;
 let workletReady: Promise<void> | null = null;
 
@@ -193,9 +189,6 @@ export function listenWithShruti(onInterim: (text: string) => void, opts: Listen
   let sampleRate = SAMPLE_RATE;
   let firstWordTimer = 0;
   let maxTimer = 0;
-  let liveTimer = 0;
-  let livePass = false;
-  let liveUpTo = 0;
   const blocks: Float32Array[] = [];
   let stopListening = () => {};
 
@@ -219,7 +212,6 @@ export function listenWithShruti(onInterim: (text: string) => void, opts: Listen
       finishing = true;
       window.clearTimeout(firstWordTimer);
       window.clearTimeout(maxTimer);
-      window.clearInterval(liveTimer);
       try {
         await cleanup();
         if (!heardSpeech) throw new Error('no-speech');
@@ -235,22 +227,6 @@ export function listenWithShruti(onInterim: (text: string) => void, opts: Listen
     };
     stopListening = () => { void finish(); };
 
-    const showLive = async () => {
-      if (!heardSpeech || livePass || finishing || done || blocks.length === liveUpTo) return;
-      const upTo = blocks.length;
-      const seconds = blocks.reduce((n, b) => n + b.length, 0) / sampleRate;
-      if (seconds > LIVE_MAX_SECONDS) return;
-      livePass = true;
-      try {
-        const text = (await transcribe(await resampleTo16k(blocks.slice(0, upTo), sampleRate))).trim();
-        liveUpTo = upTo;
-        if (text && !finishing && !done) onInterim(text);
-      } catch {
-        /* live text is best effort; the final pass reports errors */
-      } finally {
-        livePass = false;
-      }
-    };
 
     void (async () => {
       try {
@@ -304,14 +280,12 @@ export function listenWithShruti(onInterim: (text: string) => void, opts: Listen
           if (!heardSpeech) void finish();
         }, FIRST_WORD_MS);
         maxTimer = window.setTimeout(() => void finish(), MAX_LISTEN_MS);
-        liveTimer = window.setInterval(() => void showLive(), LIVE_EVERY_MS);
       } catch (error) {
         if (done || finishing) return;
         finishing = true;
         done = true;
         window.clearTimeout(firstWordTimer);
         window.clearTimeout(maxTimer);
-        window.clearInterval(liveTimer);
         await cleanup();
         const name = error instanceof DOMException ? error.name : '';
         reject(new Error(name === 'NotAllowedError' ? 'not-allowed' : name === 'NotFoundError' ? 'audio-capture' : 'capture-failed'));

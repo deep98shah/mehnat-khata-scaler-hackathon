@@ -3,7 +3,7 @@
 export const RESULT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['intent', 'employer', 'work_dates', 'all_pending', 'daily_wage', 'paid_status', 'amount', 'payment_date', 'question', 'period'],
+  required: ['intent', 'employer', 'work_dates', 'all_pending', 'daily_wage', 'paid_status', 'amount', 'payment_date', 'question', 'period', 'month'],
   properties: {
     intent: { type: 'string', enum: ['work', 'payment', 'question', 'unsupported', 'other'] },
     employer: { type: ['string', 'null'] },
@@ -14,7 +14,8 @@ export const RESULT_SCHEMA = {
     amount: { type: ['integer', 'null'] },
     payment_date: { type: ['string', 'null'] },
     question: { type: ['string', 'null'], enum: ['balance', 'earnings', 'received', 'days', 'last_payment', 'summary', null] },
-    period: { type: ['string', 'null'], enum: ['all', 'today', 'week', 'month', 'last_month', null] },
+    period: { type: ['string', 'null'], enum: ['all', 'today', 'week', 'last_week', 'month', 'last_month', 'year', 'last_year', null] },
+    month: { type: ['string', 'null'] },
   },
 };
 
@@ -39,7 +40,8 @@ export function cleanResult(r) {
     amount: int(r.amount),
     payment_date: isoOrNull(r.payment_date),
     question: oneOf(r.question, ['balance', 'earnings', 'received', 'days', 'last_payment', 'summary'], null),
-    period: oneOf(r.period, ['all', 'today', 'week', 'month', 'last_month'], null),
+    period: oneOf(r.period, ['all', 'today', 'week', 'last_week', 'month', 'last_month', 'year', 'last_year'], null),
+    month: typeof r.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(r.month) ? r.month : null,
   };
 }
 
@@ -65,7 +67,9 @@ Fields:
 - amount: for payment, the money received; for work with partial or full pay, the money received if said. Whole rupees. null otherwise.
 - payment_date: the day the money was received, only if said. null otherwise.
 - question: for a question, one of "balance" (money still due), "earnings" (total earned), "received" (total money received), "days" (number of days worked), "last_payment" (when money was last received), "summary" (general account). null otherwise.
-- period: for a question, "today", "week" (this week), "month" (this month), "last_month", or "all". null otherwise.
+- period: for a question, the time it asks about: "today", "week" (this week), "last_week", "month" (this month), "last_month", "year" (this year), "last_year", or "all" (no time named). null otherwise.
+- For a question about particular days ("कल", "12 तारीख को", "सोमवार को", "10 से 15 तारीख तक"), put those days in work_dates (every day of a range) and set period to null.
+- month: for a question about one named month ("अक्टूबर में", "नवंबर 2025 में"), that month as YYYY-MM (the latest such month not after today if no year is said), and period null. null otherwise.
 
 Dates:
 - Resolve every spoken date to an exact ISO date using today's date given below, and put it in work_dates (or payment_date). "आज काम किया" means work_dates = [today].

@@ -36,6 +36,7 @@ interface Want {
   asks?: string; // the field asked next
   notAsks?: string;
   unsupported?: boolean;
+  says?: string; // text the answer must contain
 }
 const CASES: [string, Lang, Want][] = [
   ['आज रमेश के यहाँ 800 रुपये रोज़ पर काम किया, पैसे बाकी हैं', 'hi', { mode: 'work', emp: 'e-ramesh', dates: [day(0)], rate: 800, paid: 'pending' }],
@@ -63,6 +64,15 @@ const CASES: [string, Lang, Want][] = [
   ['इस महीने कितनी कमाई हुई', 'hi', { type: 'answer' }],
   ['आखिरी एमेंट अब मिला', 'hi', { type: 'answer' }],
   ['मेरा हिसाब बताओ', 'hi', { type: 'answer' }],
+  ['कल कितने पैसे मिले', 'hi', { type: 'answer', says: '₹750' }],
+  ['12 नवंबर को कितना कमाया', 'hi', { type: 'answer', says: '₹700' }],
+  ['अक्टूबर में कितनी कमाई हुई', 'hi', { type: 'answer', says: '₹800' }],
+  ['पिछले हफ्ते कितना कमाया', 'hi', { type: 'answer', says: '₹2,950' }],
+  ['10 से 15 तारीख तक कितना कमाया', 'hi', { type: 'answer', says: '₹2,150' }],
+  ['इस साल मेरी कुल कमाई कितनी हुई', 'hi', { type: 'answer', says: '₹7,700' }],
+  ['इस महीने रमेश से कितना कमाया', 'hi', { type: 'answer', says: '₹4,000' }],
+  ['सोमवार को कितना काम किया', 'hi', { type: 'answer', says: '16 नवंबर' }],
+  ['भाई इस महीने का पूरा हिसाब बता दो कितना कमाया', 'hi', { type: 'answer', says: '₹6,900' }],
   ['આજે રમેશના ત્યાં 800 રૂપિયા રોજ પર કામ કર્યું', 'gu', { mode: 'work', emp: 'e-ramesh', dates: [day(0)], rate: 800 }],
   ['શર્માજીએ આજે 1500 રૂપિયા આપ્યા', 'gu', { mode: 'payment', emp: 'e-sharma', amount: 1500, payDate: day(0) }],
   ['worked at Ramesh yesterday for 800 per day, not paid yet', 'en', { mode: 'work', emp: 'e-ramesh', dates: [day(1)], rate: 800, paid: 'pending' }],
@@ -82,6 +92,7 @@ function problems(r: TurnResult, w: Want): string[] {
     return out;
   }
   if (w.type) eq('type', r.type, w.type);
+  if (w.says && !r.text.includes(w.says)) out.push(`says: ${r.text.slice(0, 60)}`);
   if (!w.mode) return out;
   if (!d) return [`no draft (${r.type}: ${r.text.slice(0, 40)})`];
   eq('mode', d.mode, w.mode);
@@ -114,7 +125,9 @@ describe.skipIf(!KEY)('offline parser vs online AI (live Groq)', () => {
     const times: number[] = [];
     const tokens: number[] = [];
     const own: number[] = []; // successful calls only, without rate-limit waits
-    for (const [s, lang, want] of CASES) {
+    // EVAL_ONLY=questions runs only the period questions.
+    const only = process.env.EVAL_ONLY === 'questions' ? CASES.filter(([, , w]) => w.says) : CASES;
+    for (const [s, lang, want] of only) {
       const ctx = { lang, workerId: 'w-raju', employers, records, channel: 'app' as const, today: TODAY };
       const offline = handleTurn({}, s, ctx);
       const p1 = problems(offline, want);
@@ -153,7 +166,7 @@ describe.skipIf(!KEY)('offline parser vs online AI (live Groq)', () => {
       `model: ${provider.name}`,
       'offline AI  sentence   (* = AI result not used; offline answer counted)',
       ...rows,
-      `offline parser: ${off}/${CASES.length}   AI first, offline fallback: ${on}/${CASES.length}   fell back: ${fellBack}`,
+      `offline parser: ${off}/${only.length}   AI first, offline fallback: ${on}/${only.length}   fell back: ${fellBack}`,
       `AI time incl. waits for the rate limit: median ${times[Math.floor(times.length / 2)]} ms, slowest ${times[times.length - 1]} ms`,
       `AI time per successful call: median ${own[Math.floor(own.length / 2)]} ms, slowest ${own[own.length - 1]} ms, over 3.5 s: ${own.filter((x) => x > 3500).length}`,
       `tokens per sentence: ${tokens.length ? Math.round(tokens.reduce((a, b) => a + b, 0) / tokens.length) : '?'} average, ${Math.max(...tokens)} max`,
