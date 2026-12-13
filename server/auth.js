@@ -78,9 +78,27 @@ export function createAuth({ storage, provider, pepper, demoPhone, now = () => D
         createdAt: new Date(now()).toISOString(),
       });
     }
+    return res(200, { token: await newSession(worker.id), worker: publicWorker(worker), isNew });
+  }
+
+  async function newSession(workerId) {
     const token = crypto.randomBytes(32).toString('base64url');
-    await storage.createSession({ tokenHash: sha(token), workerId: worker.id, expiresAt: new Date(now() + SESSION_TTL_MS).toISOString() });
-    return res(200, { token, worker: publicWorker(worker), isNew });
+    await storage.createSession({ tokenHash: sha(token), workerId, expiresAt: new Date(now() + SESSION_TTL_MS).toISOString() });
+    return token;
+  }
+
+  /**
+   * Start without login (for the demo). Creates a new account with no phone number, tied to the
+   * browser that holds the token. With demo set, the account is the worker's own private copy of the
+   * demo profile: the app fills it with the demo records, so visitors never change each other's data.
+   * The phone column is unique and required, so a guest gets a placeholder that is never shown.
+   */
+  async function startGuest({ demo = false } = {}) {
+    const id = `w-${crypto.randomUUID()}`;
+    const worker = await storage.createWorker({
+      id, phone: `guest:${id}`, name: demo ? 'Raju Kumar' : '', isDemo: !!demo, createdAt: new Date(now()).toISOString(),
+    });
+    return res(200, { token: await newSession(worker.id), worker: publicWorker(worker), isNew: true });
   }
 
   async function workerFor(token) {
@@ -96,8 +114,13 @@ export function createAuth({ storage, provider, pepper, demoPhone, now = () => D
 
   const logout = async (token) => token && storage.deleteSession(sha(token));
 
-  return { requestOtp, verifyOtp, workerFor, logout };
+  return { requestOtp, verifyOtp, startGuest, workerFor, logout };
 }
 
-// What the app may see about the logged-in worker. The phone is shown masked.
-export const publicWorker = (w) => ({ id: w.id, name: w.name, isDemo: !!w.isDemo, phone: `${w.phone.slice(0, 2)}XXXXXX${w.phone.slice(-2)}` });
+export const isGuest = (w) => String(w.phone).startsWith('guest:');
+
+// What the app may see about the logged-in worker. The phone is shown masked; a guest has none.
+export const publicWorker = (w) => ({
+  id: w.id, name: w.name, isDemo: !!w.isDemo, guest: isGuest(w),
+  phone: isGuest(w) ? '' : `${w.phone.slice(0, 2)}XXXXXX${w.phone.slice(-2)}`,
+});

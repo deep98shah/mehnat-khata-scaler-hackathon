@@ -168,6 +168,38 @@ describe('records are private and validated', () => {
   });
 });
 
+describe('start without login', () => {
+  it('creates a new empty account with no phone number', async () => {
+    const g = await call('POST', '/api/auth/guest', {});
+    assert.equal(g.status, 200);
+    assert.equal(g.body.isNew, true);
+    assert.deepEqual({ ...g.body.worker, id: '' }, { id: '', name: '', isDemo: false, guest: true, phone: '' });
+    const st = await call('GET', '/api/state', null, g.body.token);
+    assert.equal(st.status, 200);
+    assert.deepEqual(st.body.state.records, []);
+    const r = await call('POST', '/api/sync', { ops: [{ type: 'replace', state: { employers: [], records: [] } }] }, g.body.token);
+    assert.equal(r.body.rejected[0].reason, 'replace-not-allowed');
+  });
+
+  it('gives every demo visitor a private copy of the demo account', async () => {
+    const a = await call('POST', '/api/auth/guest', { demo: true });
+    const b = await call('POST', '/api/auth/guest', { demo: true });
+    assert.equal(a.body.worker.isDemo, true);
+    assert.equal(a.body.worker.name, 'Raju Kumar');
+    assert.notEqual(a.body.worker.id, b.body.worker.id);
+    const seed = await call('POST', '/api/sync', { ops: [{ type: 'replace', state: { employers: [emp], records: [work('g1', '2026-11-12')] } }] }, a.body.token);
+    assert.equal(seed.status, 200);
+    assert.equal((await call('GET', '/api/state', null, a.body.token)).body.state.records.length, 1);
+    assert.equal((await call('GET', '/api/state', null, b.body.token)).body.state.records.length, 0);
+  });
+
+  it('a phone login is unaffected and still shows the masked number', async () => {
+    const w = await login('9822222222');
+    assert.equal(w.worker.guest, false);
+    assert.equal(w.worker.phone, '98XXXXXX22');
+  });
+});
+
 describe('applyOps (pure)', () => {
   it('unknown employer is rejected', () => {
     const r = applyOps({ employers: [], records: [] }, [{ type: 'upsert', employers: [], records: [work('x', '2026-11-12')] }], { id: 'w', isDemo: false });

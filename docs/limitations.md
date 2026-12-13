@@ -16,6 +16,7 @@
 
 - The OTP is shown on screen ("Demo OTP — no SMS sent"). **It does not verify that the person owns the number.**
 - Expiry, attempt limits, resend throttling and hashed sessions are already enforced on the server. A real SMS provider (and DLT registration in India) is still needed. It plugs in under `server/otp/`.
+- **Start without login** creates an account with no phone number, tied to one browser. Logging out or clearing the browser's data loses access to it for good, and it can't be linked to a phone number yet. The demo button gives each visitor a private copy of the demo data in the same way. There is no limit on how many such accounts can be created.
 - Not built yet: account recovery, changing a phone number, account deletion, data export.
 
 ## The IVR is simulated

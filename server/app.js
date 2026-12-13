@@ -55,6 +55,10 @@ export function createApp({ storage, provider, pepper, demoPhone, staticDir, und
     const r = await auth.verifyOtp(req.body?.phone, req.body?.code);
     res.status(r.status).json(r.body);
   }));
+  app.post('/api/auth/guest', wrap(async (req, res) => {
+    const r = await auth.startGuest({ demo: req.body?.demo === true });
+    res.status(r.status).json(r.body);
+  }));
   app.post('/api/auth/logout', wrap(async (req, res) => {
     await auth.logout(tokenOf(req));
     res.json({ ok: true });

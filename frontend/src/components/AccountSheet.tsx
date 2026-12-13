@@ -9,8 +9,10 @@ export const initialsOf = (label: string) => label.split(' ').map((p) => p[0]).j
 
 // Who is signed in, language, sync state, and account actions (log out; demo reset for the demo account).
 export function AccountSheet({ onClose }: { onClose: () => void }) {
-  const { worker, lang, setLang, logout, isDemo, resetDemo, online, pending, rejected } = useStore();
+  const { worker, session, lang, setLang, logout, isDemo, resetDemo, online, pending, rejected } = useStore();
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const guest = !!session?.worker.guest;
   const occupation = [worker.occupation[lang], worker.place[lang]].filter(Boolean).join(', ');
   return createPortal(
     <div className="sheet-backdrop" onClick={onClose}>
@@ -25,7 +27,7 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
             <div>
               <div className="acct-name">{worker.name[lang]}</div>
               {occupation && <div className="acct-meta">{occupation}</div>}
-              <div className="acct-meta" data-testid="worker-phone">{worker.phone}{isDemo ? `, ${tr('demoAccount', lang)}` : ''}</div>
+              <div className="acct-meta" data-testid="worker-phone">{[worker.phone, isDemo ? tr('demoAccount', lang) : guest ? tr('guestAccount', lang) : ''].filter(Boolean).join(', ')}</div>
             </div>
           </div>
 
@@ -58,7 +60,19 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
               </div>
             </div>
           )}
-          <button className="btn btn-outline-danger" onClick={logout} data-testid="logout-btn"><LogOut size={18} /> {tr('logout', lang)}</button>
+          {confirmLogout ? (
+            <div data-testid="guest-logout-confirm">
+              <p className="muted">{tr('guestLogoutWarn', lang)}</p>
+              <div className="confirm-row">
+                <button className="btn btn-danger" onClick={logout} data-testid="guest-logout-yes-btn">{tr('guestLogoutYes', lang)}</button>
+                <button className="btn btn-no" onClick={() => setConfirmLogout(false)}>{tr('cancel', lang)}</button>
+              </div>
+            </div>
+          ) : (
+            // A guest's account can't be opened again after logging out, so ask first. A demo copy is
+            // recreated with fresh demo data on the next visit, so it needs no warning.
+            <button className="btn btn-outline-danger" onClick={guest && !isDemo ? () => setConfirmLogout(true) : logout} data-testid="logout-btn"><LogOut size={18} /> {tr('logout', lang)}</button>
+          )}
         </div>
       </div>
     </div>,

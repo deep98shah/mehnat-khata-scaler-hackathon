@@ -12,7 +12,7 @@ type Op =
   | { type: 'deleteRecord'; id: string }
   | { type: 'replace'; state: Pick<AppState, 'employers' | 'records'> };
 
-export interface PublicWorker { id: string; name: string; isDemo: boolean; phone: string }
+export interface PublicWorker { id: string; name: string; isDemo: boolean; guest?: boolean; phone: string }
 export interface Session { token: string; worker: PublicWorker }
 
 const K_AUTH = 'mk_auth_v1';
@@ -45,7 +45,9 @@ function applyOp(s: Data, op: Op): Data {
 function profileOf(w: PublicWorker): Worker {
   if (w.isDemo) return { ...WORKERS.find((x) => x.id === DEMO_WORKER_ID)!, id: w.id, phone: w.phone };
   const name = w.name || w.phone;
-  return { id: w.id, name: { hi: name, gu: name, en: name }, occupation: { hi: '', gu: '', en: '' }, place: { hi: '', gu: '', en: '' }, phone: w.phone };
+  // A guest who skipped the name step has neither a name nor a phone number.
+  const label = name ? { hi: name, gu: name, en: name } : { hi: 'मेहमान', gu: 'મહેમાન', en: 'Guest' };
+  return { id: w.id, name: label, occupation: { hi: '', gu: '', en: '' }, place: { hi: '', gu: '', en: '' }, phone: w.phone };
 }
 
 interface Store {

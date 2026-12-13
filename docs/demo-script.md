@@ -1,6 +1,6 @@
 # Mehnat Khata: 3-minute demo script
 
-**Before you start:** open the deployed link on the phone. Log in with **डेमो खाता देखें**, tap the **RK** account button (top right) and tap **डेमो डेटा रीसेट करें**. Allow the microphone and turn the volume up. Keep the text box in mind as a fallback if voice fails in the room.
+**Before you start:** open the deployed link on the phone. Tap **डेमो खाता देखें**. It opens a fresh private copy of the demo data each time, so no reset is needed. Allow the microphone and turn the volume up. Keep the text box in mind as a fallback if voice fails in the room.
 
 ---
 
@@ -8,7 +8,7 @@
 > "Crores of daily-wage workers keep no written record of their wages. When a contractor says 'I already paid you', the worker has no proof. Mehnat Khata is a khata they keep just by speaking."
 
 ### 0:20–0:35 · Their khata, their phone
-Show the login: mobile number → OTP. Point at the label: **Demo OTP — no SMS sent**. Each worker sees only their own records.
+Show the login: mobile number → OTP (point at **Demo OTP — no SMS sent**), or one tap on **डेमो खाता देखें** or **बिना लॉगिन शुरू करें**. Each worker sees only their own records.
 Home: Raju's earned / received / pending, and **one** mic button.
 
 ### 0:35–1:10 · "I worked"

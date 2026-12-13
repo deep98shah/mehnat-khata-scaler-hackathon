@@ -4,9 +4,6 @@ import { API, useStore, type Session } from '../data/store';
 import { tr, type UIKey } from '../i18n';
 import { Header } from '../components/Header';
 
-// Fixed demo account (fictional worker Raju Kumar). Kept in step with DEMO_PHONE on the server.
-const DEMO_PHONE = '9000000001';
-
 const ERRORS: Record<string, UIKey> = {
   'bad-phone': 'errBadPhone', wait: 'errWait', 'too-many': 'errTooMany', 'too-many-attempts': 'errTooMany',
   'wrong-code': 'errWrongCode', expired: 'errExpired', 'no-otp': 'errExpired',
@@ -49,6 +46,23 @@ export default function Login() {
       setCode('');
       setWait(r.body.resendInSec ?? 30);
       setStep({ kind: 'otp', phone: number, demoCode: r.body.demoCode });
+    } catch {
+      fail(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Start without login: a new empty account, or (demo) a private copy of the demo account.
+  const startGuest = async (demo: boolean) => {
+    setError('');
+    setBusy(true);
+    try {
+      const r = await post('/auth/guest', { demo });
+      if (!r.ok) return fail(r.body.error);
+      const session: Session = { token: r.body.token, worker: r.body.worker };
+      if (demo) login(session);
+      else setStep({ kind: 'name', session });
     } catch {
       fail(null);
     } finally {
@@ -99,9 +113,13 @@ export default function Login() {
             </label>
             <button className="btn btn-primary big" disabled={busy} data-testid="login-send-otp-btn">{tr('sendOtp', lang)}</button>
             <span className="or-line">{({ hi: 'या', gu: 'અથવા', en: 'or' } as const)[lang]}</span>
-            <button type="button" className="btn btn-outline big" disabled={busy} onClick={() => void requestOtp(DEMO_PHONE)} data-testid="login-demo-btn">
+            <button type="button" className="btn btn-outline big" disabled={busy} onClick={() => void startGuest(true)} data-testid="login-demo-btn">
               {tr('tryDemo', lang)}
             </button>
+            <button type="button" className="btn btn-outline big" disabled={busy} onClick={() => void startGuest(false)} data-testid="login-skip-btn">
+              {tr('skipLogin', lang)}
+            </button>
+            <p className="muted login-note">{tr('skipLoginNote', lang)}</p>
           </form>
         )}
 

@@ -10,11 +10,12 @@ Mehnat Khata is a voice-first record of work and wages for daily-wage workers in
 
 ## Try it
 
-**Deployed:** _add the Render URL here after deploying_
+**Deployed:** https://mehnat-khata-scaler-hackathon.onrender.com/
 
 1. Open the link on a phone (Chrome on Android, Safari on iPhone). It opens in Hindi; switch language at the top.
-2. Tap **डेमो खाता देखें** (Try the demo account). The app shows a **Demo OTP** on screen. No SMS is sent; this is not real verification.
-3. Or log in with your own 10-digit mobile number. You get a new, empty, private khata.
+2. Tap **डेमो खाता देखें** (Try the demo account). You go straight in, with no OTP, to your own private copy of demo worker Raju Kumar's records. Other visitors get separate copies, so nobody changes anyone else's data.
+3. Or tap **बिना लॉगिन शुरू करें** (Start without login) for a new, empty khata. It is tied to this browser: after logging out, or clearing the browser's data, it can't be opened again.
+4. Or log in with your own 10-digit mobile number. The app shows a **Demo OTP** on screen. No SMS is sent; this is not real verification.
 
 ## Run locally
 
@@ -101,6 +102,7 @@ render.yaml       Render blueprint: Docker web service + Postgres
 | GET | `/api/health` | status, storage kind, OTP provider |
 | POST | `/api/auth/otp/request` | `{phone}` → sends an OTP (demo: returns it) |
 | POST | `/api/auth/otp/verify` | `{phone, code}` → `{token, worker}` |
+| POST | `/api/auth/guest` | `{demo?}` → `{token, worker}`: a new account without login; with `demo: true`, a private copy of the demo account |
 | POST | `/api/auth/logout` | ends the session |
 | GET/PATCH | `/api/me` | the logged-in worker; set name |
 | GET | `/api/state` | this worker's employers and records |
