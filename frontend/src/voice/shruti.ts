@@ -1,4 +1,5 @@
 import type { Listening } from './speech';
+import { silenceMs, type ListenOptions } from './timing';
 
 const SAMPLE_RATE = 16000;
 const MODEL_URL = 'https://huggingface.co/udgamlabs/Shruti/resolve/e5d9f8a8c8fa34c11e64fd0b7f6c6f7f96634efe/shruti.cact';
@@ -6,9 +7,12 @@ const MODEL_SHA256 = 'b189e954aaed4a9fd41acbad3ac05e486381e96325b22a4c695b9ea515
 const MODEL_BYTES = 29546527;
 const MODEL_CACHE = 'mk-speech-model-shruti-v1';
 const FIRST_WORD_MS = 8000;
-const SILENCE_MS = 2500;
 const MAX_LISTEN_MS = 45000;
+// Speech is sound clearly above the room's own noise (fan, traffic, TV), never below this minimum.
 const SPEECH_RMS_THRESHOLD = 0.008;
+const SPEECH_OVER_NOISE = 2.5;
+// The noise level drops at once to a quieter reading and rises only slowly, so speech doesn't count as noise.
+const NOISE_RISE_SECONDS = 4;
 // Live text: while the worker talks, the audio so far is re-read this often and shown as provisional text.
 // Only the final pass after the silence is used. Skipped while a pass is running, and after 20 s of audio.
 const LIVE_EVERY_MS = 700;
@@ -174,7 +178,9 @@ async function resampleTo16k(blocks: Float32Array[], inputRate: number): Promise
   return output.getChannelData(0).slice();
 }
 
-export function listenWithShruti(onInterim: (text: string) => void): Listening {
+export function listenWithShruti(onInterim: (text: string) => void, opts: ListenOptions = {}): Listening {
+  const SILENCE_MS = silenceMs(opts);
+  let noise = -1;
   onInterim('');
   let done = false;
   let finishing = false;
@@ -279,7 +285,9 @@ export function listenWithShruti(onInterim: (text: string) => void): Listening {
           for (const sample of data) sum += sample * sample;
           const rms = Math.sqrt(sum / data.length);
           const now = Date.now();
-          if (rms >= SPEECH_RMS_THRESHOLD) {
+          if (noise < 0 || rms < noise) noise = rms;
+          else noise += (rms - noise) * Math.min(1, data.length / sampleRate / NOISE_RISE_SECONDS);
+          if (rms >= Math.max(SPEECH_RMS_THRESHOLD, noise * SPEECH_OVER_NOISE)) {
             heardSpeech = true;
             lastVoiceAt = now;
           } else if (heardSpeech && now - lastVoiceAt >= SILENCE_MS) {

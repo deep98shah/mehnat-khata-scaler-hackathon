@@ -22,7 +22,7 @@ export function micError(e: unknown, lang: Lang) {
   if (code === 'not-allowed' || code === 'service-not-allowed') return tr('micDenied', lang);
   if (code === 'network') return tr('micNetwork', lang);
   if (code === 'audio-capture' || code === 'capture-failed') return tr('micNoCapture', lang);
-  if (code === 'unsupported') return tr('noVoice', lang);
+  if (code === 'unsupported') return tr(window.isSecureContext ? 'noVoice' : 'needsHttps', lang);
   if (code === 'no-speech' || code === 'aborted') return tr('micNoSpeech', lang);
   return code || tr('micNoSpeech', lang);
 }
@@ -72,12 +72,13 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
   const open = !!start;
 
   // retryText: the question to repeat once if nothing is heard after an automatic re-open.
-  const startListening = useCallback((retryText?: string) => {
+  // short: the worker is answering the app's question, so a shorter pause ends the turn.
+  const startListening = useCallback((retryText?: string, short = !!retryText) => {
     stopSpeaking();
     setNotice('');
     setInterim('');
     setListening(true);
-    const l = listen(lang, setInterim);
+    const l = listen(lang, setInterim, { short });
     active.current = l;
     l.promise
       .then((t) => {
@@ -92,7 +93,7 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
         const code = e instanceof Error ? e.message : '';
         if (retryText && (code === 'no-speech' || code === 'aborted')) {
           conv.say(retryText);
-          speak(conv.speechOf(retryText), lang).then(() => openRef.current && startListening());
+          speak(conv.speechOf(retryText), lang).then(() => openRef.current && startListening(undefined, true));
           return;
         }
         setNotice(micError(e, lang));
@@ -152,7 +153,7 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
           {engine && <span className="engine-chip" data-testid="voice-engine-label">{tr(engine === 'device' ? 'engineDevice' : 'engineOnline', lang)}</span>}
           <button className="icon-btn" onClick={close} aria-label={tr('close', lang)} data-testid="conversation-close-btn"><X size={22} /></button>
         </div>
-        {!supported && <div className="notice notice-warn" data-testid="voice-unsupported-notice">{tr('noVoice', lang)}</div>}
+        {!supported && <div className="notice notice-warn" data-testid="voice-unsupported-notice">{tr(window.isSecureContext ? 'noVoice' : 'needsHttps', lang)}</div>}
         {notice && <div className="notice" data-testid="voice-notice">{notice}</div>}
         <div className="chat" data-testid="conversation-messages">
           {conv.messages.map((m, i) => (
