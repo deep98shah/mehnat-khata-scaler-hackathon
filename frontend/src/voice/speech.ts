@@ -2,6 +2,8 @@ import type { Lang } from '../types';
 import { LOCALE } from '../engine/format';
 import { sentences } from '../engine/spoken';
 import { listenWithShruti, shrutiReady } from './shruti';
+import { silenceMs, type ListenOptions } from './timing';
+export type { ListenOptions } from './timing';
 
 // Thin wrappers over the browser Web Speech API (recognition + synthesis) with honest capability checks.
 type AnyRec = {
@@ -28,12 +30,13 @@ export interface Listening {
   stop: () => void;
 }
 
-const SILENCE_MS = 2500;
 const FIRST_WORD_MS = 8000;
 const MAX_MS = 45000;
 
-// Keeps listening until ~2.5 s of silence after the worker speaks; restarts if the browser stops early so words are not lost.
-function listenWithBrowser(lang: Lang, onInterim: (t: string) => void): Listening {
+
+// Keeps listening until a pause after the worker speaks; restarts if the browser stops early so words are not lost.
+function listenWithBrowser(lang: Lang, onInterim: (t: string) => void, opts: ListenOptions = {}): Listening {
+  const SILENCE_MS = silenceMs(opts);
   const C = Ctor();
   if (!C) return { promise: Promise.reject(new Error('unsupported')), stop: () => {} };
   let finalText = '';
@@ -81,11 +84,15 @@ function listenWithBrowser(lang: Lang, onInterim: (t: string) => void): Listenin
           if (res.isFinal) sessionFinal += res[0].transcript + ' ';
           else live += res[0].transcript;
         }
+        const before = heard();
         finalText = (base + ' ' + sessionFinal).trim();
         interim = live;
         onInterim(heard());
-        clearTimeout(silence);
-        silence = window.setTimeout(finish, SILENCE_MS);
+        // Safari repeats unchanged results while the worker is silent: only new words keep the turn open.
+        if (heard() !== before || !silence) {
+          clearTimeout(silence);
+          silence = window.setTimeout(finish, SILENCE_MS);
+        }
       };
       r.onerror = (e: any) => {
         failed = e.error || 'error';
@@ -122,7 +129,7 @@ interface SpeechProvider {
   engine: 'device' | 'online';
   supports: (lang: Lang) => boolean;
   available: () => boolean;
-  listen: (lang: Lang, onInterim: (text: string) => void) => Listening;
+  listen: (lang: Lang, onInterim: (text: string) => void, opts?: ListenOptions) => Listening;
 }
 
 const providers: SpeechProvider[] = [
@@ -130,7 +137,7 @@ const providers: SpeechProvider[] = [
     engine: 'device',
     supports: (lang) => lang === 'hi',
     available: shrutiReady,
-    listen: (_lang, onInterim) => listenWithShruti(onInterim),
+    listen: (_lang, onInterim, opts) => listenWithShruti(onInterim, opts),
   },
   {
     engine: 'online',
@@ -149,9 +156,9 @@ export function speechEngine(lang: Lang): 'device' | 'online' | null {
   return providers.find((p) => p.supports(lang) && p.available())?.engine ?? null;
 }
 
-export function listen(lang: Lang, onInterim: (text: string) => void): Listening {
+export function listen(lang: Lang, onInterim: (text: string) => void, opts: ListenOptions = {}): Listening {
   const provider = providers.find((candidate) => candidate.supports(lang) && candidate.available());
-  return provider?.listen(lang, onInterim) ?? {
+  return provider?.listen(lang, onInterim, opts) ?? {
     promise: Promise.reject(new Error('unsupported')),
     stop: () => {},
   };

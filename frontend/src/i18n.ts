@@ -48,6 +48,7 @@ export const UI = {
   send: t('भेजें', 'મોકલો', 'Send'),
   yes: t('हाँ, सही है', 'હા, બરાબર છે', 'Yes, correct'),
   no: t('नहीं, बदलो', 'ના, બદલો', 'No, change'),
+  needsHttps: t('आवाज़ के लिए माइक चाहिए, और ब्राउज़र माइक सिर्फ़ सुरक्षित (https://) लिंक पर देता है। ऐप https:// वाले लिंक से खोलिए, या नीचे लिखकर बताइए।', 'અવાજ માટે માઇક જોઈએ, અને બ્રાઉઝર માઇક ફક્ત સુરક્ષિત (https://) લિંક પર આપે છે. એપ https:// વાળી લિંકથી ખોલો, અથવા નીચે લખીને કહો.', 'Voice needs the microphone, and browsers only allow it on a secure (https://) link. Open the app from an https:// link, or type below.'),
   noVoice: t('इस ब्राउज़र में आवाज़ पहचान (speech recognition) उपलब्ध नहीं है। नीचे लिखकर बताइए — बाकी सब वैसे ही काम करेगा।', 'આ બ્રાઉઝરમાં અવાજ ઓળખ ઉપલબ્ધ નથી. નીચે લખીને કહો — બાકી બધું એમ જ ચાલશે.', 'Live voice recognition is not available in this browser. Type below — everything else works the same.'),
   micNoCapture: t('माइक शुरू नहीं हो सका। अनुमति जाँचें या लिखकर बताइए।', 'માઇક શરૂ ન થઈ શક્યો. પરવાનગી તપાસો અથવા લખીને કહો.', 'Could not start the microphone. Check its permission or type instead.'),
   voiceTipTitle: t('मुंशी जी की आवाज़ और साफ़ करें', 'મુનીમજીનો અવાજ વધુ સ્પષ્ટ કરો', 'Make Munshi’s voice clearer'),

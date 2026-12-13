@@ -43,12 +43,13 @@ export default function Ivr() {
     stopSpeaking();
   }, []);
 
-  const startListening = () => {
+  // short: the caller is answering a question, so a shorter pause ends the turn.
+  const startListening = (short = false) => {
     if (!supported || phaseRef.current !== 'incall') return;
     stopSpeaking();
     setNotice('');
     setListening(true);
-    const l = listen(lang, setInterim);
+    const l = listen(lang, setInterim, { short });
     active.current = l;
     l.promise
       .then((t) => submitRef.current(t))
@@ -59,13 +60,13 @@ export default function Ivr() {
       });
   };
 
-  const sayThenListen = (text: string) => {
-    speak(conv.speechOf(text), lang).then(() => phaseRef.current === 'incall' && startListening());
+  const sayThenListen = (text: string, short = false) => {
+    speak(conv.speechOf(text), lang).then(() => phaseRef.current === 'incall' && startListening(short));
   };
 
   async function submit(input: string, display?: string) {
     const r: TurnResult | null = await conv.process(input, display);
-    if (r && phaseRef.current === 'incall') sayThenListen(r.text);
+    if (r && phaseRef.current === 'incall') sayThenListen(r.text, r.type === 'ask' || r.type === 'confirm' || !!r.yesNo);
   }
   // Recognition finishes after later renders: call the latest submit, which sees the latest records.
   const submitRef = useRef(submit);
@@ -105,7 +106,7 @@ export default function Ivr() {
       if (buffer) submit(buffer);
       return setBuffer('');
     }
-    if (k === '0' && !buffer) return startListening();
+    if (k === '0' && !buffer) return startListening(!!conv.last && (conv.last.type === 'ask' || conv.last.type === 'confirm'));
     if (!buffer && (r?.type === 'confirm' || r?.yesNo) && (k === '1' || k === '2')) {
       active.current?.stop();
       return submit(k === '1' ? YES[lang] : NO[lang], `[${k}] ${k === '1' ? tr('yes', lang) : tr('no', lang)}`);
@@ -169,7 +170,7 @@ export default function Ivr() {
 
       {phase === 'incall' && (
         <>
-          {!supported && <div className="notice notice-warn" data-testid="ivr-voice-unsupported">{tr('noVoice', lang)}</div>}
+          {!supported && <div className="notice notice-warn" data-testid="ivr-voice-unsupported">{tr(window.isSecureContext ? 'noVoice' : 'needsHttps', lang)}</div>}
           {notice && <div className="notice">{notice}</div>}
           <div className="sheet-input standalone">
             <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={tr('ivrType', lang)} data-testid="ivr-text-input"
