@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { AppState, Employer, KhataRecord, Lang, Worker } from '../types';
 import { DEMO_WORKER_ID, demoState, WORKERS } from './seed';
 import { isActive } from './ledger';
+import type { AiResult } from '../engine/ai';
+import { iso } from '../engine/parser';
 
 // Offline-first store for the logged-in worker: records live on the device first, every change is queued
 // and sent to the server when online. The server is authoritative: it validates and may reject an entry.
@@ -55,6 +57,8 @@ interface Store {
   lang: Lang;
   setLang: (l: Lang) => void;
   addEntries: (records: KhataRecord[], employers: Employer[]) => void;
+  /** Online understanding of one sentence; null when offline, slow (over 3.5 s) or unavailable. */
+  understand: (text: string) => Promise<AiResult | null>;
   deleteRecord: (id: string) => void;
   resetDemo: () => void;
   online: boolean;
@@ -199,6 +203,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       document.documentElement.lang = l;
     },
     addEntries: (records, employers) => commit({ type: 'upsert', records, employers }),
+    understand: async (text) => {
+      if (!online || !sessionRef.current) return null;
+      const names = Array.from(new Set(data.employers.flatMap((e) => [e.name, ...Object.values(e.names ?? {})]).filter((n): n is string => !!n)));
+      try {
+        const res = await authed('/understand', {
+          method: 'POST',
+          body: JSON.stringify({ text, today: iso(new Date()), employers: names }),
+          signal: AbortSignal.timeout(3500),
+        });
+        if (!res.ok) return null;
+        return ((await res.json()) as { result?: AiResult }).result ?? null;
+      } catch {
+        return null;
+      }
+    },
     deleteRecord: (id) => commit({ type: 'deleteRecord', id }),
     resetDemo: () => commit({ type: 'replace', state: demoState() }),
     online,

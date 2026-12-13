@@ -207,28 +207,40 @@ export function stopSpeaking() {
 
 // Speaks sentence by sentence (short utterances sound more natural and avoid Chrome cutting off long speech).
 // Resolves when finished; resolves false immediately when no suitable voice exists.
+// Chrome drops speech (and never reports its end) when a queued utterance is garbage-collected: keep them referenced.
+let queued: SpeechSynthesisUtterance[] = [];
+
 export function speak(text: string, lang: Lang): Promise<boolean> {
   if (!canSpeak(lang)) return Promise.resolve(false);
   return new Promise((resolve) => {
     const synth = window.speechSynthesis;
+    const wasBusy = synth.speaking || synth.pending;
     synth.cancel();
     const parts = sentences(text);
     if (!parts.length) return resolve(true);
     const v = voiceFor(lang);
     let finished = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const done = () => {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
+      queued = [];
       resolve(true);
     };
-    // Safety net in case the browser never reports the end of speech.
-    const timer = setTimeout(done, 2000 + text.length * 100);
-    parts.forEach((part, i) => {
+    // Safety net in case the browser never reports the end of speech. It restarts as each sentence starts, with room
+    // for a slow voice, so it can't fire mid-sentence (when it fires the app opens the mic, which stops the speech).
+    const arm = (ms: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(done, ms);
+    };
+    arm(6000);
+    queued = parts.map((part, i) => {
       const u = new SpeechSynthesisUtterance(part);
       u.lang = LOCALE[lang];
       if (v) u.voice = v;
       u.rate = 0.92;
+      u.onstart = () => arm(4000 + part.length * 200);
       if (i === parts.length - 1) {
         u.onend = done;
         u.onerror = done;
@@ -236,8 +248,12 @@ export function speak(text: string, lang: Lang): Promise<boolean> {
         // A cancelled queue (stopSpeaking / new reply) ends here too.
         u.onerror = (e) => (e.error === 'canceled' || e.error === 'interrupted') && done();
       }
-      synth.speak(u);
+      return u;
     });
+    const start = () => queued.forEach((u) => synth.speak(u));
+    // Safari can drop or clip the first sentence when speaking right after cancelling earlier speech.
+    if (wasBusy) setTimeout(start, 80);
+    else start();
   });
 }
 

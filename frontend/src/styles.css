@@ -228,6 +228,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 .lang-options button { border: 1.5px solid var(--rule); background: var(--paper); border-radius: var(--r-ctl); padding: 10px 4px; font-weight: 600; min-height: 48px; }
 .lang-options button[aria-checked='true'] { border-color: var(--brand); color: var(--brand); background: var(--brand-tint); }
 .acct-status { font-size: 0.92rem; color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+.acct-note { font-size: 0.85rem; color: var(--ink-2); line-height: 1.45; margin: -4px 0 0; }
 
 /* Record details */
 .detail-list { margin: 0; border-top: 1px solid var(--rule); }
@@ -245,6 +246,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 .bubble-bot { background: var(--paper); border: 1px solid var(--rule); border-bottom-left-radius: 4px; }
 .bubble-bot.latest { font-size: 1.2rem; font-weight: 600; border-color: var(--brand); }
 .interim { color: var(--ink-2); font-weight: 500; }
+.via-ai { font-size: 0.78rem; color: var(--ink-2); margin: 4px 0 0 4px; }
 .notice { margin: 8px 16px 0; padding: 10px 14px; border-radius: var(--r-ctl); background: var(--brand-tint); color: var(--ink); font-size: 0.92rem; }
 .notice-warn { background: var(--part-tint); color: #6e440a; }
 .sheet-input { display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--rule); background: var(--paper); }

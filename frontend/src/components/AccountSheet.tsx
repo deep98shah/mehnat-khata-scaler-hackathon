@@ -44,6 +44,7 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
               : pending ? <><CloudUpload size={16} /> {pending} {tr('pending', lang)}</>
               : <><ShieldCheck size={16} /> {tr('syncOk', lang)}</>}
           </p>
+          <p className="acct-note" data-testid="ai-note">{tr('aiNote', lang)}</p>
 
           {isDemo && !confirmReset && (
             <button className="btn btn-quiet" onClick={() => setConfirmReset(true)} data-testid="reset-demo-data-btn"><RotateCcw size={18} /> {tr('reset', lang)}</button>

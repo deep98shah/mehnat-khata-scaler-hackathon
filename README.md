@@ -34,7 +34,10 @@ node server/index.js                                  # http://localhost:3000
 
 Dev mode with hot reload: `PORT=8002 node server/index.js`, then `cd frontend && yarn dev` (Vite on :5173 proxies `/api` to :8002).
 
-Tests: `cd frontend && npx vitest run` (ledger + conversation) and `cd server && npm test` (login, privacy, validation).
+Tests: `cd frontend && npx vitest run` (ledger + conversation) and `cd server && npm test` (login, privacy, validation, AI endpoint with a fake Groq).
+With a Groq key, `cd frontend && npx vitest run eval` compares the offline parser with the online AI on about 30 sentences (live API calls).
+
+**Online AI (optional):** put `GROQ_API_KEY=…` in a `.env` file in the repo root (ignored by git and Docker builds). `node server/index.js` and `docker compose` both read it. `GROQ_MODEL` picks another Groq model (default `openai/gpt-oss-120b`). Without a key the app uses only its offline parser.
 
 The microphone needs HTTPS on a phone. `localhost` works on the Mac; for a phone, use the deployed link.
 
@@ -65,6 +68,7 @@ Workdays and payments are separate records.
 
 - Phone number + OTP. The OTP step runs on the server: codes are hashed, expire in 5 minutes, allow 5 tries and can be resent after 30 seconds. Sessions use random tokens stored only as hashes.
 - **The OTP is a demo.** `OTP_PROVIDER=demo` shows the code on screen. A real SMS provider plugs in as one file under `server/otp/` (see `server/otp/index.js`). Nothing else changes.
+- **Online AI:** the worker's opening sentence, today's date and their employers' names are sent to Groq (free tier) to understand it. No phone number or worker name is sent. Check Groq's data terms before real use. The account screen says this in one line.
 - Each worker only ever sees their own records. The server validates every entry: whole-rupee amounts, one workday per employer and date, and payments that can't pay a day more than its wage.
 
 ## Offline
@@ -77,13 +81,14 @@ Workdays and payments are separate records.
 
 ```
 frontend/  React 19 + TypeScript + Vite PWA
-  src/engine/     rule-based hi/gu/en understanding and the conversation state machine (no AI service, no API key)
+  src/engine/     rule-based hi/gu/en understanding, the conversation state machine, and ai.ts (AI fields → sentence)
   src/data/       ledger (stored allocations, totals), offline store with sync queue, demo data
   src/voice/      browser speech + optional on-device Shruti (Hindi)
   src/pages/      Login, Home, मेरा हिसाब (records), Phone/IVR simulation
 server/    Node.js + Express
   auth.js         phone + OTP, sessions
   otp/            OTP providers (demo now; SMS later)
+  understand/     online sentence understanding (Groq now; another service plugs in here)
   sync.js         per-worker validation of queued changes
   storage/        Postgres (when DATABASE_URL is set) or a JSON file
 render.yaml       Render blueprint: Docker web service + Postgres
@@ -101,6 +106,7 @@ render.yaml       Render blueprint: Docker web service + Postgres
 | GET | `/api/state` | this worker's employers and records |
 | POST | `/api/sync` | apply queued changes; returns state and any rejected entries |
 | GET | `/api/summary` | this worker's totals |
+| POST | `/api/understand` | `{text, today, employers}` → AI fields for one sentence (503 when no key, 502 on failure, 20 per minute per worker) |
 
 All but health and auth need `Authorization: Bearer <token>`.
 
@@ -108,8 +114,9 @@ All but health and auth need `Authorization: Bearer <token>`.
 
 1. Push this repo to GitHub.
 2. Render → **New → Blueprint** → choose the repo. `render.yaml` creates the web service and a Postgres database.
-3. Open the service URL. Render's free Postgres expires after 30 days.
-4. A free web service sleeps after 15 minutes without visits, and the first visit then takes about a minute. Open the link a few minutes before a demo.
+3. In the service's **Environment**, set `GROQ_API_KEY` (the blueprint asks for it). Without it the app works with its offline parser only.
+4. Open the service URL. Render's free Postgres expires after 30 days.
+5. A free web service sleeps after 15 minutes without visits, and the first visit then takes about a minute. Open the link a few minutes before a demo.
 
 The database connection uses SSL for public host names and none for Render's internal host name; add `?sslmode=require` or `?sslmode=disable` to `DATABASE_URL` to override.
 

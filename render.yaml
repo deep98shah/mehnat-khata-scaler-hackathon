@@ -14,6 +14,8 @@ services:
         generateValue: true
       - key: DEMO_PHONE
         value: "9000000001"
+      - key: GROQ_API_KEY
+        sync: false # set it in the Render dashboard; without it the app uses the offline parser only
       - key: DATABASE_URL
         fromDatabase:
           name: mehnat-khata-db

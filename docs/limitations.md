@@ -34,7 +34,9 @@
 
 ## Understanding
 
-- Rule-based, not an AI model. It understands common Hindi, Gujarati, English and Hinglish phrasing, but not every dialect or long story.
+- **Online AI first, offline parser as fallback.** When the phone is online, the worker's opening sentence goes to an AI model on Groq's free tier. The model returns fixed fields (work or payment, employer, dates, wage, amount). The app writes them as one plain Hindi sentence and passes it to the same rule-based parser, so the same checks and read-back apply; the AI never saves anything. Short answers to the app's questions ("हाँ", "800", "कल") always use the offline parser.
+- The offline parser is used when the phone is offline, when the AI takes longer than 3.5 seconds, fails or hits Groq's free-tier limits (which change over time), or when its fields don't read back the same way. It understands common Hindi, Gujarati, English and Hinglish phrasing, but not every dialect or long story.
+- What goes to Groq: the sentence, today's date and the worker's employer names. Not the phone number or the worker's name. Groq's free tier is fine for a demo; real use needs a paid plan or a model hosted by us.
 - Dates: आज / कल / परसों, "N दिन पहले", "12 तारीख", "12 और 13 तारीख", "10 से 13 तारीख", "11 दिसंबर", "दिसंबर की 11 तारीख", "28 नवंबर से 2 दिसंबर", "11/12", "11/12/2025", "15 जनवरी 2025", "सोमवार" / "पिछले सोमवार", "सब बाकी दिनों के" (with the same forms in Gujarati and English). A date with no year means the most recent one that is not in the future; the year is shown when it isn't the current year. Dates in the future and days a month doesn't have ("31 फरवरी") are asked again. A range covers at most 15 days. Loose periods such as "पिछले हफ्ते" or "पूरा महीना" are not understood; the app asks for exact dates.
 - "दो दिन काम किया" without dates means the last two days ending today. This is always read back before saving.
 - Only daily wages. Half-days, overtime, hourly, shift, piece-rate, advances and deductions are planned for later; the assistant says so.

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createAuth, publicWorker } from './auth.js';
 import { applyOps } from './sync.js';
+import { rateLimiter } from './understand/index.js';
 
 // Totals for one worker from stored allocations (same rules as the app's ledger).
 function summary(state) {
@@ -25,8 +26,9 @@ function summary(state) {
   };
 }
 
-export function createApp({ storage, provider, pepper, demoPhone, staticDir }) {
+export function createApp({ storage, provider, pepper, demoPhone, staticDir, understand = null }) {
   const auth = createAuth({ storage, provider, pepper, demoPhone });
+  const aiAllowed = rateLimiter({ perMinute: 20 });
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '2mb' }));
@@ -42,7 +44,7 @@ export function createApp({ storage, provider, pepper, demoPhone, staticDir }) {
   };
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, app: 'Mehnat Khata', storage: storage.kind, otpProvider: provider.name, demoOtp: !!provider.isDemo });
+    res.json({ ok: true, app: 'Mehnat Khata', storage: storage.kind, otpProvider: provider.name, demoOtp: !!provider.isDemo, ai: understand ? understand.name : null });
   });
 
   app.post('/api/auth/otp/request', wrap(async (req, res) => {
@@ -82,6 +84,26 @@ export function createApp({ storage, provider, pepper, demoPhone, staticDir }) {
 
   app.get('/api/summary', requireWorker, wrap(async (req, res) => {
     res.json(summary(await storage.getState(req.worker.id)));
+  }));
+
+  // Online understanding of one sentence. Only the sentence, today's date and the worker's employer names are sent;
+  // the app falls back to its offline parser on any error, so failures here are never fatal.
+  app.post('/api/understand', requireWorker, wrap(async (req, res) => {
+    if (!understand) return res.status(503).json({ error: 'ai-off' });
+    const text = String(req.body?.text ?? '').trim().slice(0, 500);
+    const today = String(req.body?.today ?? '');
+    const employers = (Array.isArray(req.body?.employers) ? req.body.employers : [])
+      .filter((e) => typeof e === 'string').map((e) => e.slice(0, 60)).slice(0, 50);
+    if (!text || !/^\d{4}-\d{2}-\d{2}$/.test(today)) return res.status(400).json({ error: 'text and today required' });
+    if (!aiAllowed(req.worker.id)) return res.status(429).json({ error: 'too-many' });
+    const started = Date.now();
+    try {
+      const result = await understand.understand({ text, today, employers });
+      res.json({ result, ms: Date.now() - started });
+    } catch (e) {
+      console.warn('understand failed:', e.message);
+      res.status(502).json({ error: 'ai-failed' });
+    }
   }));
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'not found' }));

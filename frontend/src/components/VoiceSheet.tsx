@@ -35,6 +35,7 @@ function Bubble({ m, isLast, onAnswer }: { m: Msg; isLast: boolean; onAnswer: (v
       <div className={`bubble bubble-${m.role} ${isLast && m.role === 'bot' ? 'latest' : ''}`} data-testid={m.role === 'user' ? 'transcript-bubble-user' : 'transcript-bubble-assistant'}>
         {!!r?.summary?.length && r.type === 'confirm' ? tr('confirmQ', lang) : m.text}
       </div>
+      {m.via === 'ai' && <span className="via-ai" data-testid="via-ai">{tr('viaAi', lang)}</span>}
       {r?.summary && <SummaryCards cards={r.summary} />}
       {isLast && (r?.type === 'confirm' || r?.yesNo) && (
         <div className="confirm-row">
@@ -62,6 +63,8 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
   const [text, setText] = useState('');
   const active = useRef<Listening | null>(null);
   const openRef = useRef(false);
+  // Recognition callbacks outlive renders: always call the latest run, which sees the latest records.
+  const runRef = useRef<(input: string, viaVoice: boolean, display?: string) => Promise<void>>(async () => {});
   const endRef = useRef<HTMLDivElement>(null);
   const supported = recognitionSupportedFor(lang);
   const engine = speechEngine(lang);
@@ -80,7 +83,7 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
       .then((t) => {
         setListening(false);
         setInterim('');
-        run(t, true);
+        runRef.current(t, true);
       })
       .catch((e) => {
         setListening(false);
@@ -97,15 +100,17 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang]);
 
-  const run = (input: string, viaVoice: boolean, display?: string) => {
-    const r = conv.process(input, display);
-    if (!r) return;
+  const run = async (input: string, viaVoice: boolean, display?: string) => {
+    const r = await conv.process(input, display);
+    if (!r || !openRef.current) return;
     const waiting = r.type === 'ask' || r.type === 'confirm' || !!r.yesNo;
     speak(conv.speechOf(r), lang).then((ok) => {
       if (!ok) setNotice(tr('noTts', lang));
       if (viaVoice && supported && openRef.current && waiting) startListening(r.text);
     });
   };
+
+  runRef.current = run;
 
   useEffect(() => {
     openRef.current = open;
@@ -134,7 +139,7 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
     onClose();
   };
   const submit = () => {
-    if (!text.trim()) return;
+    if (!text.trim() || conv.busy) return;
     run(text, false);
     setText('');
   };
@@ -153,6 +158,11 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
           {conv.messages.map((m, i) => (
             <Bubble key={m.id} m={m} isLast={i === conv.messages.length - 1} onAnswer={(v, l) => run(v, false, l)} />
           ))}
+          {conv.busy && (
+            <div className="bubble-wrap bot">
+              <div className="bubble bubble-bot interim" data-testid="understanding-indicator">{tr('understanding', lang)}</div>
+            </div>
+          )}
           {listening && (
             <div className="bubble-wrap user">
               <div className="bubble bubble-user interim" data-testid="voice-interim-transcript">{interim || tr('listening', lang)}</div>
@@ -171,7 +181,7 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
           <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submit()}
             inputMode={amountAsked ? 'numeric' : 'text'}
             placeholder={tr(amountAsked ? 'typeAmount' : 'typeHere', lang)} data-testid="voice-fallback-text-input" />
-          <button className="send-btn" onClick={submit} aria-label={tr('send', lang)} data-testid="voice-fallback-submit-btn"><Send size={20} /></button>
+          <button className="send-btn" onClick={submit} disabled={conv.busy} aria-label={tr('send', lang)} data-testid="voice-fallback-submit-btn"><Send size={20} /></button>
         </div>
       </div>
     </div>

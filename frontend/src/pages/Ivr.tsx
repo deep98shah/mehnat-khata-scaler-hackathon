@@ -51,7 +51,7 @@ export default function Ivr() {
     const l = listen(lang, setInterim);
     active.current = l;
     l.promise
-      .then((t) => submit(t))
+      .then((t) => submitRef.current(t))
       .catch((e) => phaseRef.current === 'incall' && setNotice(micError(e, lang)))
       .finally(() => {
         setListening(false);
@@ -63,10 +63,13 @@ export default function Ivr() {
     speak(conv.speechOf(text), lang).then(() => phaseRef.current === 'incall' && startListening());
   };
 
-  function submit(input: string, display?: string) {
-    const r: TurnResult | null = conv.process(input, display);
-    if (r) sayThenListen(r.text);
+  async function submit(input: string, display?: string) {
+    const r: TurnResult | null = await conv.process(input, display);
+    if (r && phaseRef.current === 'incall') sayThenListen(r.text);
   }
+  // Recognition finishes after later renders: call the latest submit, which sees the latest records.
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
 
   const simulate = () => {
     primeSpeech();

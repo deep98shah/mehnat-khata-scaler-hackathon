@@ -203,6 +203,9 @@ export function listenWithShruti(onInterim: (text: string) => void): Listening {
       }
       source?.disconnect();
       media?.getTracks().forEach((track) => track.stop());
+      // A running audio context keeps iPhones in record mode, which makes the spoken reply choppy and quiet.
+      // It is resumed when listening starts again.
+      if (context && context.state === 'running') await context.suspend().catch(() => {});
     };
 
     const finish = async () => {
