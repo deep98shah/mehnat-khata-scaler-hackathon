@@ -56,8 +56,10 @@ function listenWithBrowser(lang: Lang, onInterim: (t: string) => void, opts: Lis
       clearTimeout(silence);
       clearTimeout(firstWord);
       clearTimeout(maxTimer);
+      // abort, not stop: the words are already captured, and on iPhones a recogniser left stopping keeps the audio
+      // in recording mode, which makes the spoken reply silent or very quiet.
       try {
-        rec?.stop();
+        rec?.abort();
       } catch {
         /* already stopped */
       }
@@ -194,15 +196,16 @@ export const basicVoiceOnly = (lang: Lang) => {
 export const canSpeak = (lang: Lang) => ttsSupported() && (!!voiceFor(lang) || (voices.length === 0 && lang !== 'gu'));
 
 // iOS Safari only lets a page speak if speech was started from a tap. Call this inside the tap handler
-// (mic button, IVR call) so the replies that come later are allowed to play.
-let primed = false;
+// (mic button, IVR call) so the replies that come later are allowed to play. Done on every tap: iOS can take the
+// permission back, e.g. after Safari was in the background.
 export function primeSpeech() {
-  if (primed || !ttsSupported()) return;
+  if (!ttsSupported()) return;
   try {
+    const synth = window.speechSynthesis;
+    synth.resume();
     const u = new SpeechSynthesisUtterance(' ');
     u.volume = 0;
-    window.speechSynthesis.speak(u);
-    primed = true;
+    synth.speak(u);
   } catch {
     /* speech unavailable */
   }
@@ -221,8 +224,9 @@ export function speak(text: string, lang: Lang): Promise<boolean> {
   if (!canSpeak(lang)) return Promise.resolve(false);
   return new Promise((resolve) => {
     const synth = window.speechSynthesis;
-    const wasBusy = synth.speaking || synth.pending;
     synth.cancel();
+    // Safari can be left paused after an interruption (notification, background, microphone); speech then never starts.
+    synth.resume();
     const parts = sentences(text);
     if (!parts.length) return resolve(true);
     const v = voiceFor(lang);
@@ -257,10 +261,8 @@ export function speak(text: string, lang: Lang): Promise<boolean> {
       }
       return u;
     });
-    const start = () => queued.forEach((u) => synth.speak(u));
-    // Safari can drop or clip the first sentence when speaking right after cancelling earlier speech.
-    if (wasBusy) setTimeout(start, 80);
-    else start();
+    // Start at once: iPhones allow speech only when it starts from a tap, and a delay can lose that permission.
+    queued.forEach((u) => synth.speak(u));
   });
 }
 
