@@ -420,15 +420,15 @@
   resolved "https://registry.yarnpkg.com/@esbuild/win32-x64/-/win32-x64-0.28.2.tgz#b21affb804cc167c133d95f45b3a1dc1323b9a87"
   integrity sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g==
 
-"@fontsource/hind-vadodara@^5.2.5":
-  version "5.3.0"
-  resolved "https://registry.yarnpkg.com/@fontsource/hind-vadodara/-/hind-vadodara-5.3.0.tgz#a5ac4e170901edd54c96d855c14f89b00e6e67ec"
-  integrity sha512-2wkL/KrOJV0fi43aD1inLwChsKbCKkzb3vPrEAgOLmi2zVXGY6RBvVR3PLzvb8sn3tsUiGL8FvTPVJTkTkqNug==
+"@fontsource-variable/anek-devanagari@5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource-variable/anek-devanagari/-/anek-devanagari-5.3.1.tgz#79439624e4187ae09e36ddf49722ade4f1b2e48f"
+  integrity sha512-TAYw8B7lqxYo58dq+ZXhyeq5m4v9f8afSSsjDdpyItmzZ2nKqcAOQHY2FlZ+Mm2zPgWVtBY8mjO3CznsYE99nA==
 
-"@fontsource/mukta@^5.2.5":
-  version "5.3.0"
-  resolved "https://registry.yarnpkg.com/@fontsource/mukta/-/mukta-5.3.0.tgz#b87574e199e41864905ddee9ca5b3aac5627803c"
-  integrity sha512-BIM9rx9SmHOcVR8cmOba9LnaFwhfiaFcclwgKV9rH4DIdCmD/tBBhtY02GGukuayxSbqfZ6pXzSO88IigTewDw==
+"@fontsource-variable/anek-gujarati@5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource-variable/anek-gujarati/-/anek-gujarati-5.3.1.tgz#f2aacc33970000185ff65aa52ca0a5e2fa64e7f6"
+  integrity sha512-+ja0mydrxJYap9z6QmyTf2XonaUUp/uojhhdPhhisTUmmlTFIcU9i/I98tXuq0UYjB1TTZ6ic+qKbaHNqL9JZw==
 
 "@jridgewell/gen-mapping@^0.3.12", "@jridgewell/gen-mapping@^0.3.5":
   version "0.3.13"

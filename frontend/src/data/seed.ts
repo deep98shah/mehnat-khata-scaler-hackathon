@@ -1,7 +1,9 @@
 import type { AppState, Employer, KhataRecord, Worker } from '../types';
 import { addDays, iso } from '../engine/parser';
+import { withAllocations } from './ledger';
 
-export const SCHEMA = 2;
+// 3: payments carry stored allocations (PRODUCT.md §7–8).
+export const SCHEMA = 3;
 
 // Fictional demo workers. Dates are relative to "today" so month/week questions always have data.
 export const WORKERS: Worker[] = [
@@ -73,15 +75,26 @@ export function buildSeed(today = new Date()): AppState {
     records.push({ id: `demo-${++n}`, workerId, employerId: emp, kind: 'payment', date: day(ago), amount,
       forDates: forDays.map(day), method, source: 'demo', createdAt: at(ago, 1) });
   }
-  return { workers: WORKERS, employers, records, schema: SCHEMA };
+  return { workers: WORKERS, employers, records: withAllocations(records), schema: SCHEMA };
 }
 
-// Keeps the worker's own (non-demo) records when upgrading older saved data to the day-linked demo set.
+// Keeps the worker's own (non-demo) records when upgrading older saved data; their payments get allocations once, in recorded order.
 export function migrate(old: AppState | null | undefined): AppState {
   if (old?.schema === SCHEMA) return old;
   const seed = buildSeed();
   if (!old) return seed;
   const own = old.records.filter((r) => r.source !== 'demo');
   const extraEmp = old.employers.filter((e) => !seed.employers.some((s) => s.id === e.id));
-  return { ...seed, employers: [...seed.employers, ...extraEmp], records: [...seed.records, ...own] };
+  return { ...seed, employers: [...seed.employers, ...extraEmp], records: [...seed.records, ...withAllocations(own)] };
+}
+
+export const DEMO_WORKER_ID = 'w-raju';
+
+// The demo account's starting data (Raju Kumar), used by "Try demo account" and "Reset demo data".
+export function demoState(today = new Date()): Pick<AppState, 'employers' | 'records'> {
+  const seed = buildSeed(today);
+  return {
+    employers: seed.employers.filter((e) => e.workerId === DEMO_WORKER_ID),
+    records: seed.records.filter((r) => r.workerId === DEMO_WORKER_ID),
+  };
 }

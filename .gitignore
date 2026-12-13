@@ -3,3 +3,5 @@ dist/
 /data/
 .env
 *.log
+sample-voice-data/
+.DS_Store

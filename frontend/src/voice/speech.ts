@@ -1,5 +1,7 @@
 import type { Lang } from '../types';
 import { LOCALE } from '../engine/format';
+import { sentences } from '../engine/spoken';
+import { listenWithShruti, shrutiReady } from './shruti';
 
 // Thin wrappers over the browser Web Speech API (recognition + synthesis) with honest capability checks.
 type AnyRec = {
@@ -31,7 +33,7 @@ const FIRST_WORD_MS = 8000;
 const MAX_MS = 45000;
 
 // Keeps listening until ~2.5 s of silence after the worker speaks; restarts if the browser stops early so words are not lost.
-export function listen(lang: Lang, onInterim: (t: string) => void): Listening {
+function listenWithBrowser(lang: Lang, onInterim: (t: string) => void): Listening {
   const C = Ctor();
   if (!C) return { promise: Promise.reject(new Error('unsupported')), stop: () => {} };
   let finalText = '';
@@ -116,6 +118,45 @@ export function listen(lang: Lang, onInterim: (t: string) => void): Listening {
   return { promise, stop: () => finish() };
 }
 
+interface SpeechProvider {
+  engine: 'device' | 'online';
+  supports: (lang: Lang) => boolean;
+  available: () => boolean;
+  listen: (lang: Lang, onInterim: (text: string) => void) => Listening;
+}
+
+const providers: SpeechProvider[] = [
+  {
+    engine: 'device',
+    supports: (lang) => lang === 'hi',
+    available: shrutiReady,
+    listen: (_lang, onInterim) => listenWithShruti(onInterim),
+  },
+  {
+    engine: 'online',
+    supports: () => true,
+    available: recognitionSupported,
+    listen: listenWithBrowser,
+  },
+];
+
+export function recognitionSupportedFor(lang: Lang): boolean {
+  return providers.some((provider) => provider.supports(lang) && provider.available());
+}
+
+/** Which recogniser `listen` would use now: on-device model or the browser's (online) service. */
+export function speechEngine(lang: Lang): 'device' | 'online' | null {
+  return providers.find((p) => p.supports(lang) && p.available())?.engine ?? null;
+}
+
+export function listen(lang: Lang, onInterim: (text: string) => void): Listening {
+  const provider = providers.find((candidate) => candidate.supports(lang) && candidate.available());
+  return provider?.listen(lang, onInterim) ?? {
+    promise: Promise.reject(new Error('unsupported')),
+    stop: () => {},
+  };
+}
+
 let voices: SpeechSynthesisVoice[] = [];
 if (ttsSupported()) {
   const load = () => (voices = window.speechSynthesis.getVoices());
@@ -123,37 +164,96 @@ if (ttsSupported()) {
   window.speechSynthesis.addEventListener?.('voiceschanged', load);
 }
 
+// Best voice first: Apple's downloadable Premium/Enhanced voices, then Google's (Chrome, online), then any other.
+const voiceRank = (v: SpeechSynthesisVoice) => {
+  const id = `${v.name} ${v.voiceURI}`;
+  return /premium|प्रीमियम/i.test(id) ? 0 : /enhanced|बेहतर/i.test(id) ? 1 : /google/i.test(id) ? 2 : v.localService ? 3 : 4;
+};
+
 export function voiceFor(lang: Lang): SpeechSynthesisVoice | undefined {
   const want = LOCALE[lang].toLowerCase();
   const norm = (v: SpeechSynthesisVoice) => v.lang.replace('_', '-').toLowerCase();
-  return voices.find((v) => norm(v) === want) ?? voices.find((v) => norm(v).startsWith(lang));
+  const exact = voices.filter((v) => norm(v) === want);
+  const list = exact.length ? exact : voices.filter((v) => norm(v).startsWith(lang));
+  return [...list].sort((a, b) => voiceRank(a) - voiceRank(b))[0];
 }
 
+// True when only a basic voice is installed and a better one could be added in the phone's settings.
+export const basicVoiceOnly = (lang: Lang) => {
+  const v = voiceFor(lang);
+  return !!v && voiceRank(v) >= 3;
+};
+
 export const canSpeak = (lang: Lang) => ttsSupported() && (!!voiceFor(lang) || (voices.length === 0 && lang !== 'gu'));
+
+// iOS Safari only lets a page speak if speech was started from a tap. Call this inside the tap handler
+// (mic button, IVR call) so the replies that come later are allowed to play.
+let primed = false;
+export function primeSpeech() {
+  if (primed || !ttsSupported()) return;
+  try {
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0;
+    window.speechSynthesis.speak(u);
+    primed = true;
+  } catch {
+    /* speech unavailable */
+  }
+}
 
 export function stopSpeaking() {
   if (ttsSupported()) window.speechSynthesis.cancel();
 }
 
+// Speaks sentence by sentence (short utterances sound more natural and avoid Chrome cutting off long speech).
 // Resolves when finished; resolves false immediately when no suitable voice exists.
+// Chrome drops speech (and never reports its end) when a queued utterance is garbage-collected: keep them referenced.
+let queued: SpeechSynthesisUtterance[] = [];
+
 export function speak(text: string, lang: Lang): Promise<boolean> {
   if (!canSpeak(lang)) return Promise.resolve(false);
   return new Promise((resolve) => {
     const synth = window.speechSynthesis;
+    const wasBusy = synth.speaking || synth.pending;
     synth.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = LOCALE[lang];
+    const parts = sentences(text);
+    if (!parts.length) return resolve(true);
     const v = voiceFor(lang);
-    if (v) u.voice = v;
-    u.rate = 0.95;
+    let finished = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const done = () => {
+      if (finished) return;
+      finished = true;
       clearTimeout(timer);
+      queued = [];
       resolve(true);
     };
-    const timer = setTimeout(done, 1500 + text.length * 90);
-    u.onend = done;
-    u.onerror = done;
-    synth.speak(u);
+    // Safety net in case the browser never reports the end of speech. It restarts as each sentence starts, with room
+    // for a slow voice, so it can't fire mid-sentence (when it fires the app opens the mic, which stops the speech).
+    const arm = (ms: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(done, ms);
+    };
+    arm(6000);
+    queued = parts.map((part, i) => {
+      const u = new SpeechSynthesisUtterance(part);
+      u.lang = LOCALE[lang];
+      if (v) u.voice = v;
+      u.rate = 0.92;
+      u.onstart = () => arm(4000 + part.length * 200);
+      if (i === parts.length - 1) {
+        u.onend = done;
+        u.onerror = done;
+      } else {
+        // A cancelled queue (stopSpeaking / new reply) ends here too.
+        u.onerror = (e) => (e.error === 'canceled' || e.error === 'interrupted') && done();
+      }
+      return u;
+    });
+    const start = () => queued.forEach((u) => synth.speak(u));
+    // Safari can drop or clip the first sentence when speaking right after cancelling earlier speech.
+    if (wasBusy) setTimeout(start, 80);
+    else start();
   });
 }
 

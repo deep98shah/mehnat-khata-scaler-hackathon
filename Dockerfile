@@ -9,8 +9,8 @@ RUN yarn build
 FROM node:20-alpine
 ENV NODE_ENV=production PORT=3000 DATA_DIR=/data STATIC_DIR=/app/frontend/dist
 WORKDIR /app/server
-COPY server/package.json server/yarn.lock ./
-RUN yarn install --frozen-lockfile --production
+COPY server/package.json server/package-lock.json ./
+RUN npm ci --omit=dev
 COPY server/ ./
 COPY --from=web /app/frontend/dist /app/frontend/dist
 RUN mkdir -p /data

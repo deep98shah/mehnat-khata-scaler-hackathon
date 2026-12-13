@@ -1,5 +1,5 @@
 // Mehnat Khata service worker: app shell works offline; /api is handled by the app's offline queue.
-const CACHE = 'mehnat-khata-v1';
+const CACHE = 'mehnat-khata-v2';
 const SHELL = [...new Set(['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', .../*__ASSETS__*/[]])];
 
 self.addEventListener('install', (event) => {
@@ -8,7 +8,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && !k.startsWith('mk-speech-model-')).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
   );
 });
 

@@ -8,3 +8,4 @@ test_reports
 tests
 **/*.log
 .env
+sample-voice-data

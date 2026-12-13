@@ -29,6 +29,13 @@ export interface WorkDetails {
   location?: string;
 }
 
+// How much of a payment was applied to one workday. Stored when the payment is saved and never recomputed.
+export interface Allocation {
+  workdayId: string;
+  amount: number;
+  at: string;
+}
+
 export interface KhataRecord {
   id: string;
   workerId: string;
@@ -39,6 +46,11 @@ export interface KhataRecord {
   work?: WorkDetails;
   method?: Method;
   forDates?: string[];
+  // Payments only: fixed at save time (PRODUCT.md §7–8).
+  allocations?: Allocation[];
+  unlinked?: number;
+  extra?: number;
+  unloggedDates?: string[];
   note?: string;
   source: 'app' | 'ivr' | 'demo';
   createdAt: string;

@@ -39,6 +39,8 @@ export interface Parsed {
   yes: boolean;
   no: boolean;
   isQuery: boolean;
+  /** A date was said that doesn't exist ("31 फरवरी") or is still to come ("15 जनवरी 2027"). */
+  badDate?: boolean;
 }
 
 export const iso = (d: Date) =>
@@ -46,10 +48,10 @@ export const iso = (d: Date) =>
 export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
 const TODAY = new Set(['आज', 'today', 'aaj', 'આજે', 'આજ']);
-const YESTERDAY = new Set(['कल', 'yesterday', 'kal', 'ગઈકાલે', 'કાલે', 'ગઇકાલે']);
+const YESTERDAY = new Set(['कल', 'yesterday', 'kal', 'ગઈકાલે', 'કાલે', 'ગઇકાલે', 'ગઈકાલ', 'ગઈકાલના', 'ગઈકાલની', 'ગઈકાલનો', 'કાલના']);
 const DAY_BEFORE = new Set(['परसों', 'परसो', 'પરમદિવસે', 'પરમ']);
 const AGO = new Set(['पहले', 'ago', 'પહેલા', 'પહેલાં']);
-const DATE_WORDS = new Set(['तारीख', 'तारीक', 'तारीखों', 'tarikh', 'તારીખે', 'તારીખ', 'th', 'st', 'nd', 'rd', 'date', 'dates']);
+const DATE_WORDS = new Set(['तारीख', 'तारीक', 'तारीखों', 'तारीखें', 'तारीखे', 'tarikhen', 'tarikh', 'તારીખે', 'તારીખ', 'th', 'st', 'nd', 'rd', 'date', 'dates']);
 const SPLIT = new Set(['|', 'और', 'तथा', 'फिर', 'लेकिन', 'and', 'then', 'but', 'અને', 'પછી', 'પરંતુ']);
 const GENERIC_VERBS = new Set(['किया', 'કર્યું']);
 const PLACE_STOP = new Set(['महीने', 'हफ्ते', 'दिन', 'दिनों', 'साल', 'घंटे', 'शिफ्ट', 'घर', 'साइट', 'फैक्ट्री', 'समय', 'खाते',
@@ -62,19 +64,59 @@ const HI_POST = [['के', 'यहां'], ['के', 'यहा'], ['के',
 const EN_PRE = new Set(['at', 'for', 'from', 'with', 'by']);
 
 const badName = (t?: string) =>
-  !t || isNum(t) || L.STOP.has(t) || L.CURRENCY.has(t) || L.PAY_WORDS.has(t) || L.STRONG_WORK.has(t) ||
+  !t || isNum(t) || !!monthOf(t) || weekdayOf(t) != null || LAST.has(t) || L.STOP.has(t) || L.CURRENCY.has(t) || L.PAY_WORDS.has(t) || L.STRONG_WORK.has(t) ||
   L.QUESTION_WORDS.has(t) || !!L.unitOf(t) || SPLIT.has(t) || t.length < 2;
 
 const pretty = (s: string) => s.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
+// Endings that may be joined to a name: "रमेशजी", "રમેશભાઈએ", "રમેશે". Anything else ("रमेशलाल") is a different person.
+const NAME_SUFFIX = ['', 'जी', 'भाई', 'ji', 'bhai', 'ભાઈ', 'જી', 'ે', 'એ', 'ને', 'ના', 'ની', 'નો', 'નું', 'ભાઈએ', 'ભાઈને', 'ભાઈના', 'ભાઈની', 'ભાઈનો', 'જીએ', 'જીને', 'જીના'];
+
+const OF = new Set(['के', 'का', 'की']);
+const LAST_WORD = new Set(['आखिरी', 'आखरी', 'पिछली', 'पिछला', 'last', 'છેલ્લે', 'છેલ્લી', 'છેલ્લો']);
+const PAYMENT_NOUN = new Set(['पेमेंट', 'पेमेन्ट', 'एमेंट', 'payment', 'भुगतान', 'પેમેન્ટ', 'ચુકવણી']);
+
+function hasName(tokens: string[], name: string[], suffixes = NAME_SUFFIX): boolean {
+  for (let i = 0; i + name.length <= tokens.length; i++) {
+    const last = name.length - 1;
+    if (!name.slice(0, last).every((w, k) => tokens[i + k] === w)) continue;
+    const t = tokens[i + last];
+    if (t.startsWith(name[last]) && suffixes.includes(t.slice(name[last].length))) return true;
+  }
+  return false;
+}
+
+// Spellings speech recognisers mix up in names: श/ष/स, ब/व, ण/न, short/long vowels, halant. "रमेस" = "रमेश", "सर्मा" = "शर्मा".
+// Only these sound-alike swaps are folded; "वर्मा" and "शर्मा" stay different people.
+// प/ब/व: recognisers swap the lip sounds ("वर्मा जी" was heard as "परमाजी").
+const fold = (w: string) => w.replace(/[शष]/g, 'स').replace(/[वप]/g, 'ब').replace(/ण/g, 'न').replace(/ी/g, 'ि').replace(/ू/g, 'ु')
+  .replace(/्/g, '').replace(/ं/g, 'न');
+const FOLDED_SUFFIX = NAME_SUFFIX.map(fold);
+
+function soundsLike(tokens: string[], name: string[]): boolean {
+  if (name.join('').length < 3) return false;
+  return hasName(tokens.map(fold), name.map(fold), FOLDED_SUFFIX);
+}
+
+// Matches whole words only; the longest known name wins ("गुप्ता बिल्डर्स" over "गुप्ता").
+// If nothing matches exactly, a sound-alike spelling of exactly one known employer is accepted.
 export function matchKnownEmployer(text: string, employers: Employer[]): Employer | undefined {
-  const hay = ` ${text} `;
+  const exact = matchExact(text, employers);
+  if (exact) return exact;
+  const tokens = text.split(' ').filter(Boolean);
+  const hits = employers.filter((e) => [e.name, ...e.aliases, ...Object.values(e.names ?? {})]
+    .some((a) => soundsLike(tokens, normAlias(a ?? '').replace(/\s*\|\s*/g, ' ').trim().split(' '))));
+  return hits.length === 1 ? hits[0] : undefined;
+}
+
+function matchExact(text: string, employers: Employer[]): Employer | undefined {
+  const tokens = text.split(' ').filter(Boolean);
   let best: Employer | undefined;
   let bestLen = 0;
   for (const e of employers) {
     for (const a of [e.name, ...e.aliases, ...Object.values(e.names ?? {})]) {
-      const n = normAlias(a ?? '');
-      if (n.length >= 2 && hay.includes(n) && n.length > bestLen) {
+      const n = normAlias(a ?? '').replace(/\s*\|\s*/g, ' ').trim();
+      if (n.length >= 2 && n.length > bestLen && hasName(tokens, n.split(' '))) {
         best = e;
         bestLen = n.length;
       }
@@ -125,7 +167,62 @@ const RANGE = new Set(['से', 'to', 'થી', 'till', 'तक', 'સુધી
 const FOR_MARK = new Set(['के', 'का', 'की', 'वाले', 'वाला', 'वाली', 'ના', 'નો', 'ની', 'નું', 'માટે', 'wale', 'ka', 'ke']);
 const DATE_SUFFIX = /^(તારીખના|તારીખની|તારીખનો|તારીખનું)$/;
 
-export interface DateGroup { dates: string[]; start: number; end: number; forWork: boolean }
+export interface DateGroup { dates: string[]; start: number; end: number; forWork: boolean; bad?: boolean }
+
+const MONTHS: string[][] = [
+  ['जनवरी', 'january', 'jan', 'janvari', 'જાન્યુઆરી', 'જાન્યુઆરિ'],
+  ['फरवरी', 'फेब्रुअरी', 'february', 'feb', 'farvari', 'ફેબ્રુઆરી', 'ફેબ્રુઆરિ'],
+  ['मार्च', 'march', 'mar', 'માર્ચ'],
+  ['अप्रैल', 'अप्रेल', 'एप्रिल', 'april', 'apr', 'aprail', 'એપ્રિલ'],
+  ['मई', 'may', 'મે'],
+  ['जून', 'june', 'jun', 'જૂન', 'જુન'],
+  ['जुलाई', 'july', 'jul', 'julai', 'જુલાઈ', 'જુલાઇ'],
+  ['अगस्त', 'august', 'aug', 'agast', 'ઓગસ્ટ', 'ઑગસ્ટ', 'ઓગષ્ટ'],
+  ['सितंबर', 'सितम्बर', 'सेप्टेंबर', 'september', 'sep', 'sept', 'sitambar', 'સપ્ટેમ્બર', 'સેપ્ટેમ્બર'],
+  ['अक्टूबर', 'अक्तूबर', 'ओक्टोबर', 'october', 'oct', 'aktubar', 'ઓક્ટોબર', 'ઑક્ટોબર'],
+  ['नवंबर', 'नवम्बर', 'नोवेंबर', 'november', 'nov', 'navambar', 'નવેમ્બર', 'નવેંબર'],
+  ['दिसंबर', 'दिसम्बर', 'डिसेंबर', 'december', 'dec', 'disambar', 'ડિસેમ્બર', 'ડિસેંબર'],
+];
+const MONTH_OF = new Map(MONTHS.flatMap((names, k) => names.map((n) => [n, k + 1] as const)));
+// Gujarati joins case endings to the word: "ડિસેમ્બરે", "ડિસેમ્બરની", "સોમવારે".
+const GU_SUFFIX = /(ે|એ|ના|ની|નો|નું|માં|થી)$/;
+const lookup = <T,>(m: Map<string, T>, t?: string): T | undefined => {
+  if (!t) return undefined;
+  const v = m.get(t);
+  if (v != null || !/[\u0A80-\u0AFF]/.test(t)) return v;
+  return m.get(t.replace(GU_SUFFIX, ''));
+};
+// "મે" (May) only counts next to a number; alone it is too easily another word.
+export const monthOf = (t?: string) => lookup(MONTH_OF, t);
+const monthFirst = (t?: string) => (t === 'મે' ? undefined : monthOf(t));
+
+const WEEKDAYS: string[][] = [
+  ['रविवार', 'इतवार', 'sunday', 'રવિવાર'],
+  ['सोमवार', 'monday', 'સોમવાર'],
+  ['मंगलवार', 'tuesday', 'મંગળવાર'],
+  ['बुधवार', 'wednesday', 'બુધવાર'],
+  ['गुरुवार', 'गुरूवार', 'बृहस्पतिवार', 'वीरवार', 'thursday', 'ગુરુવાર', 'ગુરૂવાર'],
+  ['शुक्रवार', 'friday', 'શુક્રવાર'],
+  ['शनिवार', 'saturday', 'શનિવાર'],
+];
+const WEEKDAY_OF = new Map(WEEKDAYS.flatMap((names, k) => names.map((n) => [n, k] as const)));
+const weekdayOf = (t?: string) => lookup(WEEKDAY_OF, t);
+// "पिछले सोमवार" and "सोमवार" both mean the latest Monday before today.
+const LAST = new Set(['पिछले', 'पिछला', 'पिछली', 'गए', 'गये', 'last', 'previous', 'ગયા', 'ગયો', 'ગયે', 'છેલ્લા', 'છેલ્લે']);
+const OF_MONTH = new Set(['की', 'के', 'का', 'of', 'the', 'ના', 'ની', 'નો']);
+// A year is a recent four-digit number that isn't money ("11 दिसंबर 2025", not "11 दिसंबर 2000 रुपये").
+const isYear = (t: string | undefined, next: string | undefined, today: Date) =>
+  !!t && /^\d{4}$/.test(t) && Math.abs(parseInt(t, 10) - today.getFullYear()) <= 5 && !L.CURRENCY.has(next ?? '');
+
+// A day and month with no year is the latest one not after today. Returns undefined for a day the month doesn't have.
+function makeDate(day: number, month: number, year: number): Date | undefined {
+  const d = new Date(year, month - 1, day);
+  return d.getMonth() === month - 1 && d.getDate() === day ? d : undefined;
+}
+function latestYear(day: number, month: number, today: Date): number {
+  const d = makeDate(day, month, today.getFullYear());
+  return d && d > today ? today.getFullYear() - 1 : today.getFullYear();
+}
 
 export function dayOfMonth(n: number, today: Date): string {
   let d = new Date(today.getFullYear(), today.getMonth(), n);
@@ -135,7 +232,7 @@ export function dayOfMonth(n: number, today: Date): string {
 
 const isDom = (t?: string) => !!t && isNum(t) && Number.isInteger(parseFloat(t)) && parseFloat(t) >= 1 && parseFloat(t) <= 31;
 
-function singleGroup(tokens: string[], i: number, today: Date): { dates: string[]; end: number; nums: number[] } | undefined {
+function singleGroup(tokens: string[], i: number, today: Date): { dates: string[]; end: number; nums: number[]; start?: number; bad?: boolean } | undefined {
   const t = tokens[i];
   if (TODAY.has(t)) return { dates: [iso(today)], end: i, nums: [] };
   if (t === 'ગઈ' && tokens[i + 1] === 'કાલે') return { dates: [iso(addDays(today, -1))], end: i + 1, nums: [] };
@@ -144,11 +241,25 @@ function singleGroup(tokens: string[], i: number, today: Date): { dates: string[
   if (isNum(t) && L.UNIT_WORDS.day.has(tokens[i + 1]) && AGO.has(tokens[i + 2])) {
     return { dates: [iso(addDays(today, -Math.round(parseFloat(t))))], end: i + 2, nums: [i] };
   }
-  if (!isDom(t)) return undefined;
-  const nums = [i];
-  const vals = [parseInt(t, 10)];
+  // "सोमवार", "पिछले सोमवार", "last Monday", "ગયા સોમવારે"
+  const wi = LAST.has(t) && weekdayOf(tokens[i + 1]) != null ? i + 1 : i;
+  const wd = weekdayOf(tokens[wi]);
+  if (wd != null) {
+    const back = (today.getDay() - wd + 7) % 7 || 7;
+    return { dates: [iso(addDays(today, -back))], end: wi, nums: [] };
+  }
+  // "दिसंबर की 11 तारीख", "December 11", "ડિસેમ્બરની 11 તારીખે"
+  let month: number | undefined;
+  let first = i;
+  if (monthFirst(t) && (isDom(tokens[i + 1]) || (OF_MONTH.has(tokens[i + 1]) && isDom(tokens[i + 2])))) {
+    month = monthFirst(t);
+    first = isDom(tokens[i + 1]) ? i + 1 : i + 2;
+  }
+  if (!isDom(tokens[first])) return undefined;
+  const nums = [first];
+  const vals = [parseInt(tokens[first], 10)];
   const ranges: boolean[] = [];
-  let j = i;
+  let j = first;
   while ((LINK.has(tokens[j + 1]) || RANGE.has(tokens[j + 1])) && isDom(tokens[j + 2])) {
     ranges.push(RANGE.has(tokens[j + 1]));
     vals.push(parseInt(tokens[j + 2], 10));
@@ -156,15 +267,64 @@ function singleGroup(tokens: string[], i: number, today: Date): { dates: string[
     j += 2;
   }
   let end = j;
-  if (DATE_WORDS.has(tokens[j + 1]) || DATE_SUFFIX.test(tokens[j + 1] ?? '')) end = j + 1;
-  else if (!(DATE_WORDS.has(tokens[i - 1]) || tokens[i - 1] === 'on')) return undefined;
-  const dates: string[] = [];
-  vals.forEach((v, k) => {
-    if (k > 0 && ranges[k - 1] && v > vals[k - 1] && v - vals[k - 1] <= 15) {
-      for (let x = vals[k - 1] + 1; x <= v; x++) dates.push(dayOfMonth(x, today));
-    } else dates.push(dayOfMonth(v, today));
+  if (DATE_WORDS.has(tokens[end + 1]) || DATE_SUFFIX.test(tokens[end + 1] ?? '')) end++;
+  // "11 दिसंबर", "11th of December", "11 ડિસેમ્બરે"
+  if (month == null) {
+    let k = end + 1;
+    if (tokens[k] === 'of') k++;
+    if (monthOf(tokens[k])) {
+      month = monthOf(tokens[k]);
+      end = k;
+    }
+  }
+  let year: number | undefined;
+  if (month != null && isYear(tokens[end + 1], tokens[end + 2], today)) {
+    year = parseInt(tokens[end + 1], 10);
+    nums.push(end + 1);
+    end++;
+  }
+  if (month != null && (DATE_WORDS.has(tokens[end + 1]) || DATE_SUFFIX.test(tokens[end + 1] ?? ''))) end++;
+  const named = month != null || end > j || DATE_WORDS.has(tokens[i - 1]) || tokens[i - 1] === 'on';
+  if (!named) return undefined;
+  const start = Math.min(i, first);
+
+  // Plain day numbers: this month, or last month if the day hasn't come yet.
+  if (month == null) {
+    const dates = vals.map((v) => dayOfMonth(v, today));
+    return { dates: spread(dates, ranges), end, nums, start };
+  }
+  // With a month: in a range said as "28 से 2 दिसंबर" the earlier days belong to the month before.
+  const months = vals.map(() => month!);
+  for (let k = vals.length - 2; k >= 0; k--) if (ranges[k] && vals[k] > vals[k + 1]) months[k] = months[k + 1] - 1;
+  const lastIdx = vals.length - 1;
+  const anchorYear = year ?? latestYear(vals[lastIdx], month, today);
+  const out: (Date | undefined)[] = vals.map((v, k) => {
+    const mo = months[k];
+    const y = mo < 1 ? anchorYear - 1 : anchorYear;
+    return makeDate(v, ((mo + 11) % 12) + 1, y);
   });
-  return { dates, end, nums };
+  // No year given: if one of these days is still to come, it means last year.
+  const bad = out.some((d) => !d) || (year != null && out.some((d) => d! > today));
+  if (bad) return { dates: [], end, nums, start, bad: true };
+  return { dates: spread(out.map((d) => iso(d!)), ranges), end, nums, start };
+}
+
+// Expands "10 से 13" into every day between, up to 15 days.
+function spread(dates: string[], ranges: boolean[]): string[] {
+  const out: string[] = [];
+  dates.forEach((x, k) => {
+    if (k > 0 && ranges[k - 1]) out.push(...between(dates[k - 1], x));
+    out.push(x);
+  });
+  return out;
+}
+function between(a: string, b: string): string[] {
+  const [y, m, d] = a.split('-').map(Number);
+  const from = new Date(y, m - 1, d);
+  const [y2, m2, d2] = b.split('-').map(Number);
+  const gap = Math.round((new Date(y2, m2 - 1, d2).getTime() - from.getTime()) / 86400000);
+  if (gap < 2 || gap > 15) return [];
+  return Array.from({ length: gap - 1 }, (_, k) => iso(addDays(from, k + 1)));
 }
 
 // Finds every spoken date ("आज", "कल और परसों", "12 और 13 तारीख", "10 से 13 तारीख") and whether it names the work day it pays for.
@@ -174,21 +334,25 @@ export function parseDates(tokens: string[], today: Date, used: Set<number>): Da
     const g = singleGroup(tokens, i, today);
     if (!g) continue;
     g.nums.forEach((n) => used.add(n));
-    groups.push({ dates: g.dates, start: i, end: g.end, forWork: false });
+    groups.push({ dates: g.dates, start: g.start ?? i, end: g.end, forWork: false, bad: g.bad });
     i = g.end;
   }
   const merged: DateGroup[] = [];
   for (const g of groups) {
     const prev = merged[merged.length - 1];
     if (prev && g.start === prev.end + 2 && (LINK.has(tokens[prev.end + 1]) || RANGE.has(tokens[prev.end + 1]))) {
+      // "28 नवंबर से 2 दिसंबर": fill the days between.
+      if (RANGE.has(tokens[prev.end + 1]) && prev.dates.length && g.dates.length) prev.dates.push(...between(prev.dates[prev.dates.length - 1], g.dates[0]));
       prev.dates.push(...g.dates);
       prev.end = g.end;
+      prev.bad = prev.bad || g.bad;
     } else merged.push({ ...g, dates: [...g.dates] });
   }
   for (const g of merged) {
     let k = g.end + 1;
     if (tokens[k] === 'तक' || tokens[k] === 'સુધી') k++;
-    g.forWork = FOR_MARK.has(tokens[k]) || tokens[g.start - 1] === 'for' || DATE_SUFFIX.test(tokens[g.end] ?? '') ||
+    // "तारीखें" is how recognisers often write a fused "तारीख के".
+    g.forWork = FOR_MARK.has(tokens[k]) || tokens[g.start - 1] === 'for' || /^तारीखे[ं]?$/.test(tokens[g.end] ?? '') || DATE_SUFFIX.test(tokens[g.end] ?? '') ||
       /(ના|ની|નો)$/.test(tokens[g.end] ?? '') && !TODAY.has(tokens[g.end]);
     g.dates = Array.from(new Set(g.dates)).sort();
   }
@@ -254,7 +418,9 @@ function detectLocation(tokens: string[], employerName?: string): string | undef
 export function parseUtterance(input: string, employers: Employer[], lang: 'hi' | 'gu' | 'en', today = new Date()): Parsed {
   const { tokens, text, isQuestion } = normalize(input);
   const used = new Set<number>();
-  const dateGroups = parseDates(tokens, today, used);
+  const allGroups = parseDates(tokens, today, used);
+  const badDate = allGroups.some((g) => g.bad);
+  const dateGroups = allGroups.filter((g) => g.dates.length);
   const date = dateGroups[0]?.dates[0];
   const has = (s: Set<string>, from = 0, to = tokens.length) => tokens.slice(from, to).some((t) => s.has(t));
 
@@ -277,7 +443,9 @@ export function parseUtterance(input: string, employers: Employer[], lang: 'hi' 
     const pay = has(L.PAY_WORDS, s, e);
     const adv = has(L.ADVANCE_WORDS, s, e);
     const ded = has(L.DEDUCTION_WORDS, s, e);
-    const strongWork = tokens.slice(s, e).some((t) => L.STRONG_WORK.has(t) && !GENERIC_VERBS.has(t));
+    // "1 और 2 तारीख के काम के (पैसे)" names work the money is for; it is not a report of new work.
+    const forWork = (i: number) => OF.has(tokens[i - 1]) && (OF.has(tokens[i + 1]) || tokens[i + 1] === 'लिए' || i === tokens.length - 1);
+    const strongWork = tokens.slice(s, e).some((t, k) => L.STRONG_WORK.has(t) && !GENERIC_VERBS.has(t) && !forWork(s + k));
     const genericWork = has(GENERIC_VERBS, s, e) && !pay && !adv && !ded;
     return {
       pay, adv, ded,
@@ -295,6 +463,7 @@ export function parseUtterance(input: string, employers: Employer[], lang: 'hi' 
   tokens.forEach((t, i) => {
     if (!isNum(t)) return;
     const v = parseFloat(t);
+    if (used.has(i) && v > 31) return; // a year
     numbers.push(v);
     if (used.has(i)) return;
     const currency = L.CURRENCY.has(tokens[i + 1]) || tokens[i - 1] === '₹';
@@ -376,7 +545,9 @@ export function parseUtterance(input: string, employers: Employer[], lang: 'hi' 
     work.location = detectLocation(tokens, work.employer?.name);
   }
 
-  const qWords = has(L.QUESTION_WORDS);
+  // "आखिरी पेमेंट (कब) मिला": the question word is often lost ("अब", "कम"), but "last payment" with no amount is still a question.
+  const lastPayAsk = amts.length === 0 && tokens.some((t, i) => LAST_WORD.has(t) && PAYMENT_NOUN.has(tokens[i + 1]));
+  const qWords = has(L.QUESTION_WORDS) || lastPayAsk;
   const short = tokens.length <= 4;
   const first = tokens[0];
   return {
@@ -387,6 +558,7 @@ export function parseUtterance(input: string, employers: Employer[], lang: 'hi' 
     dateGroups,
     employer,
     numbers,
+    badDate,
     yes: (short && has(L.YES_WORDS)) || L.YES_WORDS.has(first) || first === 'जी' || first === '1',
     no: (short && has(L.NO_WORDS)) || L.NO_WORDS.has(first) || first === '2',
     isQuery: qWords || (isQuestion && amts.length === 0),

@@ -1,11 +1,13 @@
-import { Mic } from 'lucide-react';
+import { Mic, MessageSquareText } from 'lucide-react';
 import { useStore } from '../data/store';
 import { annotate, sortRecords } from '../data/ledger';
 import { empName } from '../engine/format';
 import { EXAMPLES, tr } from '../i18n';
 import { RecordItem } from '../components/RecordItem';
 import { Totals } from '../components/Totals';
-import { WorkerCard } from '../components/WorkerCard';
+import { WorkerStrip } from '../components/WorkerStrip';
+import { HindiModelSetup } from '../components/HindiModelSetup';
+import { VoiceTip } from '../components/VoiceTip';
 
 export default function Home({ onMic, onExample, onViewAll }: { onMic: () => void; onExample: (t: string) => void; onViewAll: () => void }) {
   const { lang, employers, records } = useStore();
@@ -14,39 +16,39 @@ export default function Home({ onMic, onExample, onViewAll }: { onMic: () => voi
   const notes = annotate(records);
   return (
     <main className="page">
-      <WorkerCard />
+      <WorkerStrip />
       <Totals />
       <section className="mic-zone">
         <button className="mic-btn" onClick={onMic} data-testid="voice-record-mic-button" aria-label={tr('micLabel', lang)}>
-          <span className="mic-ring" />
-          <span className="mic-ring r2" />
-          <Mic size={56} strokeWidth={2.4} />
+          <Mic size={52} strokeWidth={2.2} />
         </button>
         <div className="mic-label" data-testid="mic-label">{tr('micLabel', lang)}</div>
         <p className="mic-hint">{tr('micHint', lang)}</p>
       </section>
+      <HindiModelSetup lang={lang} />
+      <VoiceTip lang={lang} />
       <section className="examples">
-        <div className="section-title">{tr('tryThese', lang)}</div>
+        <h2 className="section-title">{tr('tryThese', lang)}</h2>
         {examples.map((e, i) => (
           <button key={i} className="example" onClick={() => onExample(e)} data-testid={`utterance-sample-${i}`}>
-            “{e}”
+            <MessageSquareText size={20} /> {e}
           </button>
         ))}
       </section>
-      <section className="recent">
+      <section>
         <div className="section-row">
-          <div className="section-title">{tr('recent', lang)}</div>
-          <button className="link" onClick={onViewAll} data-testid="recent-view-all-btn">{tr('viewAll', lang)}</button>
+          <h2 className="section-title">{tr('recent', lang)}</h2>
+          {recent.length > 0 && <button className="link" onClick={onViewAll} data-testid="recent-view-all-btn">{tr('viewAll', lang)}</button>}
         </div>
         {recent.length ? (
-          <ul className="record-list" data-testid="recent-activity-container">
+          <ul className="register" data-testid="recent-activity-container">
             {recent.map((r) => <RecordItem key={r.id} r={r} note={notes.get(r.id)} />)}
           </ul>
         ) : (
           <p className="empty" data-testid="recent-activity-empty">{tr('empty', lang)}</p>
         )}
-        <p className="disclaimer">{tr('disclaimer', lang)}</p>
       </section>
+      <p className="disclaimer">{tr('disclaimer', lang)}</p>
     </main>
   );
 }

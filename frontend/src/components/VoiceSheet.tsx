@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Mic, Send, Square, X } from 'lucide-react';
+import { Check, Mic, Send, Square, X } from 'lucide-react';
 import { useStore } from '../data/store';
 import { useConversation, type Msg } from '../hooks/useConversation';
 import { tr } from '../i18n';
-import { listen, recognitionSupported, speak, stopSpeaking, type Listening } from '../voice/speech';
+import { isAmountField } from '../engine/dialog';
+import { listen, recognitionSupportedFor, speechEngine, speak, stopSpeaking, type Listening } from '../voice/speech';
 import { SummaryCards } from './SummaryCards';
 import type { Lang } from '../types';
 
@@ -20,7 +21,10 @@ export function micError(e: unknown, lang: Lang) {
   const code = e instanceof Error ? e.message : String(e);
   if (code === 'not-allowed' || code === 'service-not-allowed') return tr('micDenied', lang);
   if (code === 'network') return tr('micNetwork', lang);
-  return tr('micNoSpeech', lang);
+  if (code === 'audio-capture' || code === 'capture-failed') return tr('micNoCapture', lang);
+  if (code === 'unsupported') return tr('noVoice', lang);
+  if (code === 'no-speech' || code === 'aborted') return tr('micNoSpeech', lang);
+  return code || tr('micNoSpeech', lang);
 }
 
 function Bubble({ m, isLast, onAnswer }: { m: Msg; isLast: boolean; onAnswer: (v: string, label: string) => void }) {
@@ -28,14 +32,15 @@ function Bubble({ m, isLast, onAnswer }: { m: Msg; isLast: boolean; onAnswer: (v
   const r = m.result;
   return (
     <div className={`bubble-wrap ${m.role}`}>
-      <div className={`bubble bubble-${m.role}`} data-testid={m.role === 'user' ? 'transcript-bubble-user' : 'transcript-bubble-assistant'}>
-        {m.text}
+      <div className={`bubble bubble-${m.role} ${isLast && m.role === 'bot' ? 'latest' : ''}`} data-testid={m.role === 'user' ? 'transcript-bubble-user' : 'transcript-bubble-assistant'}>
+        {!!r?.summary?.length && r.type === 'confirm' ? tr('confirmQ', lang) : m.text}
       </div>
+      {m.via === 'ai' && <span className="via-ai" data-testid="via-ai">{tr('viaAi', lang)}</span>}
       {r?.summary && <SummaryCards cards={r.summary} />}
       {isLast && (r?.type === 'confirm' || r?.yesNo) && (
         <div className="confirm-row">
-          <button className="btn btn-yes" onClick={() => onAnswer(YES[lang], tr('yes', lang))} data-testid="voice-confirm-yes-btn">{tr('yes', lang)}</button>
-          <button className="btn btn-no" onClick={() => onAnswer(NO[lang], tr('no', lang))} data-testid="voice-confirm-no-btn">{tr('no', lang)}</button>
+          <button className="btn btn-yes" onClick={() => onAnswer(YES[lang], tr('yes', lang))} data-testid="voice-confirm-yes-btn"><Check size={22} strokeWidth={2.6} /> {tr('yes', lang)}</button>
+          <button className="btn btn-no" onClick={() => onAnswer(NO[lang], tr('no', lang))} data-testid="voice-confirm-no-btn"><X size={22} strokeWidth={2.6} /> {tr('no', lang)}</button>
         </div>
       )}
       {isLast && !!r?.choices?.length && (
@@ -58,8 +63,12 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
   const [text, setText] = useState('');
   const active = useRef<Listening | null>(null);
   const openRef = useRef(false);
+  // Recognition callbacks outlive renders: always call the latest run, which sees the latest records.
+  const runRef = useRef<(input: string, viaVoice: boolean, display?: string) => Promise<void>>(async () => {});
   const endRef = useRef<HTMLDivElement>(null);
-  const supported = recognitionSupported();
+  const supported = recognitionSupportedFor(lang);
+  const engine = speechEngine(lang);
+  const amountAsked = conv.last?.type === 'ask' && isAmountField(conv.last.field);
   const open = !!start;
 
   // retryText: the question to repeat once if nothing is heard after an automatic re-open.
@@ -74,7 +83,7 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
       .then((t) => {
         setListening(false);
         setInterim('');
-        run(t, true);
+        runRef.current(t, true);
       })
       .catch((e) => {
         setListening(false);
@@ -91,15 +100,17 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang]);
 
-  const run = (input: string, viaVoice: boolean, display?: string) => {
-    const r = conv.process(input, display);
-    if (!r) return;
+  const run = async (input: string, viaVoice: boolean, display?: string) => {
+    const r = await conv.process(input, display);
+    if (!r || !openRef.current) return;
     const waiting = r.type === 'ask' || r.type === 'confirm' || !!r.yesNo;
     speak(conv.speechOf(r), lang).then((ok) => {
       if (!ok) setNotice(tr('noTts', lang));
       if (viaVoice && supported && openRef.current && waiting) startListening(r.text);
     });
   };
+
+  runRef.current = run;
 
   useEffect(() => {
     openRef.current = open;
@@ -121,9 +132,6 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
   }, [conv.messages, interim]);
 
   if (!start) return null;
-  const lastMsg = conv.messages[conv.messages.length - 1];
-  const current = lastMsg?.role === 'bot' && (lastMsg.result?.type === 'ask' || lastMsg.result?.type === 'confirm' || lastMsg.result?.yesNo)
-    ? (lastMsg.result.type === 'confirm' ? tr('confirmQ', lang) : lastMsg.text) : '';
   const close = () => {
     openRef.current = false;
     active.current?.stop();
@@ -131,7 +139,7 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
     onClose();
   };
   const submit = () => {
-    if (!text.trim()) return;
+    if (!text.trim() || conv.busy) return;
     run(text, false);
     setText('');
   };
@@ -141,15 +149,20 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
       <div className="sheet" onClick={(e) => e.stopPropagation()} data-testid="conversation-sheet-container">
         <div className="sheet-head">
           <span className="sheet-title">{tr('sheetTitle', lang)}</span>
+          {engine && <span className="engine-chip" data-testid="voice-engine-label">{tr(engine === 'device' ? 'engineDevice' : 'engineOnline', lang)}</span>}
           <button className="icon-btn" onClick={close} aria-label={tr('close', lang)} data-testid="conversation-close-btn"><X size={22} /></button>
         </div>
         {!supported && <div className="notice notice-warn" data-testid="voice-unsupported-notice">{tr('noVoice', lang)}</div>}
         {notice && <div className="notice" data-testid="voice-notice">{notice}</div>}
-        {current && <div className="current-q" data-testid="voice-current-question">{current}</div>}
         <div className="chat" data-testid="conversation-messages">
           {conv.messages.map((m, i) => (
             <Bubble key={m.id} m={m} isLast={i === conv.messages.length - 1} onAnswer={(v, l) => run(v, false, l)} />
           ))}
+          {conv.busy && (
+            <div className="bubble-wrap bot">
+              <div className="bubble bubble-bot interim" data-testid="understanding-indicator">{tr('understanding', lang)}</div>
+            </div>
+          )}
           {listening && (
             <div className="bubble-wrap user">
               <div className="bubble bubble-user interim" data-testid="voice-interim-transcript">{interim || tr('listening', lang)}</div>
@@ -166,8 +179,9 @@ export function VoiceSheet({ start, onClose }: { start: SheetStart | null; onClo
             </button>
           )}
           <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submit()}
-            placeholder={tr('typeHere', lang)} data-testid="voice-fallback-text-input" />
-          <button className="send-btn" onClick={submit} aria-label={tr('send', lang)} data-testid="voice-fallback-submit-btn"><Send size={20} /></button>
+            inputMode={amountAsked ? 'numeric' : 'text'}
+            placeholder={tr(amountAsked ? 'typeAmount' : 'typeHere', lang)} data-testid="voice-fallback-text-input" />
+          <button className="send-btn" onClick={submit} disabled={conv.busy} aria-label={tr('send', lang)} data-testid="voice-fallback-submit-btn"><Send size={20} /></button>
         </div>
       </div>
     </div>
